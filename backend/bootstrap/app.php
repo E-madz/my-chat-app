@@ -7,9 +7,16 @@ use Illuminate\Http\Request;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
-        web: __DIR__.'/../routes/web.php',
+        api: __DIR__.'/../routes/api.php',
+        apiPrefix: 'api/v1',
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
+    )
+    // POST /api/v1/broadcasting/auth: channel authorization is decided by the
+    // per-channel guards in routes/channels.php, so no auth middleware here.
+    ->withBroadcasting(
+        __DIR__.'/../routes/channels.php',
+        ['prefix' => 'api/v1', 'middleware' => ['api']],
     )
     ->withMiddleware(function (Middleware $middleware): void {
         //
