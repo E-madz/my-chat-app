@@ -1,0 +1,133 @@
+<script setup>
+import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { echo } from './echo'
+import { getMe, listConversations, listMessages, sendReply } from './api'
+
+const conversations = ref([])
+const selectedId = ref(null)
+const messages = ref([])
+const draft = ref('')
+const error = ref('')
+const messagesEl = ref(null)
+const workspaceId = ref(null)
+
+const byActivity = (a, b) => (b.last_message_at ?? '').localeCompare(a.last_message_at ?? '')
+
+async function loadConversations() {
+  conversations.value = (await listConversations()).sort(byActivity)
+}
+
+async function select(id) {
+  selectedId.value = id
+  messages.value = await listMessages(id)
+  await scrollToEnd()
+}
+
+async function scrollToEnd() {
+  await nextTick()
+  if (messagesEl.value) messagesEl.value.scrollTop = messagesEl.value.scrollHeight
+}
+
+function appendMessage(message) {
+  if (!messages.value.some((m) => m.id === message.id)) messages.value.push(message)
+}
+
+async function onMessageSent({ message }) {
+  const known = conversations.value.find((c) => c.id === message.conversation_id)
+
+  if (!known) {
+    await loadConversations()
+  } else {
+    known.last_message_at = message.created_at
+    known.latest_message = message
+    conversations.value.sort(byActivity)
+  }
+
+  if (message.conversation_id === selectedId.value) {
+    appendMessage(message)
+    await scrollToEnd()
+  }
+}
+
+async function submit() {
+  const body = draft.value.trim()
+  if (!body || !selectedId.value) return
+  draft.value = ''
+  error.value = ''
+  try {
+    // The reply is added when it comes back over the socket (deduplicated by id).
+    appendMessage(await sendReply(selectedId.value, body))
+    await scrollToEnd()
+  } catch (e) {
+    draft.value = body
+    error.value = e.message
+  }
+}
+
+onMounted(async () => {
+  try {
+    const me = await getMe()
+    workspaceId.value = me.workspace_id
+    // The leading dot opts out of Echo's namespace prefix: the event is named by broadcastAs().
+    echo.private(`workspace.${me.workspace_id}`).listen('.message.sent', onMessageSent)
+    await loadConversations()
+  } catch (e) {
+    error.value = e.message
+  }
+})
+
+onBeforeUnmount(() => {
+  if (workspaceId.value) echo.leave(`workspace.${workspaceId.value}`)
+})
+</script>
+
+<template>
+  <main class="panel">
+    <aside class="list">
+      <h1>Conversations</h1>
+      <p v-if="!conversations.length" class="muted">No conversations yet.</p>
+      <button
+        v-for="c in conversations"
+        :key="c.id"
+        class="item"
+        :class="{ active: c.id === selectedId }"
+        @click="select(c.id)"
+      >
+        <strong>{{ c.visitor.name ?? `Visitor #${c.visitor.id}` }}</strong>
+        <span class="muted">{{ c.latest_message?.body }}</span>
+      </button>
+    </aside>
+
+    <section class="chat">
+      <p v-if="!selectedId" class="muted">Select a conversation.</p>
+      <template v-else>
+        <div ref="messagesEl" class="messages">
+          <div v-for="m in messages" :key="m.id" class="bubble" :class="m.sender_type">{{ m.body }}</div>
+        </div>
+        <form class="composer" @submit.prevent="submit">
+          <input v-model="draft" placeholder="Write a reply…" autocomplete="off" />
+          <button type="submit">Send</button>
+        </form>
+      </template>
+      <p v-if="error" class="error">{{ error }}</p>
+    </section>
+  </main>
+</template>
+
+<style>
+body { margin: 0; font-family: system-ui, sans-serif; }
+.panel { display: grid; grid-template-columns: 320px 1fr; height: 100vh; }
+.list { border-right: 1px solid #ddd; overflow-y: auto; padding: 12px; }
+.list h1 { font-size: 18px; margin: 0 0 12px; }
+.item { display: flex; flex-direction: column; width: 100%; text-align: left; gap: 2px; padding: 10px; border: 0; background: none; border-radius: 6px; cursor: pointer; }
+.item.active, .item:hover { background: #eef2ff; }
+.muted { color: #777; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat { display: flex; flex-direction: column; padding: 12px; min-height: 0; }
+.messages { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.bubble { max-width: 70%; padding: 8px 12px; border-radius: 12px; background: #f1f1f1; align-self: flex-start; white-space: pre-wrap; }
+.bubble.operator { background: #4f46e5; color: #fff; align-self: flex-end; }
+.composer { display: flex; gap: 8px; padding-top: 12px; }
+.composer input { flex: 1; padding: 10px; border: 1px solid #ccc; border-radius: 6px; }
+.composer button { padding: 10px 16px; }
+.error { color: #b00020; }
+</style>
