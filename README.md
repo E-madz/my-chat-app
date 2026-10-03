@@ -8,7 +8,7 @@
 | پنل اپراتور | Vue 3 + Vite | `frontend/panel/` |
 | ویجت بازدیدکننده | Vue 3 + Vite | `frontend/widget/` |
 
-توسعه به‌صورت **برش‌های عمودی** (vertical slice) انجام می‌شود. وضعیت فعلی: **برش ۰ (Walking Skeleton)**، جزئیات در [`docs/slice-0.md`](docs/slice-0.md).
+توسعه به‌صورت **برش‌های عمودی** (vertical slice) انجام می‌شود. وضعیت فعلی: **برش ۱ (نصب ویجت و شناسایی بازدیدکننده)**. سند هر برش: [`docs/slice-0.md`](docs/slice-0.md)، [`docs/slice-1.md`](docs/slice-1.md).
 
 ## راه‌اندازی (بدون Docker)
 
@@ -29,11 +29,25 @@ composer dev              # سرور API (:8000)، Reverb (:8080)، queue worker
 
 ### فرانت‌اند (دو ترمینال جدا)
 ```sh
-cd frontend/panel  && cp .env.example .env && npm install && npm run dev   # http://localhost:5173
-cd frontend/widget && cp .env.example .env && npm install && npm run dev   # http://localhost:5174
+cd frontend/panel  && cp .env.example .env && npm install && npm run dev            # http://localhost:5173
+cd frontend/widget && npm install && npm run build && npm run demo                  # http://localhost:5174
 ```
 
-حالا در صفحه ویجت (`:5174`) روی «Chat» بزنید و پیام بفرستید؛ همان لحظه در پنل (`:5173`) ظاهر می‌شود و می‌توانید جواب بدهید.
+ویجت یک فایل واحد است (`frontend/widget/dist/widget.js`) و صفحه `:5174` یک «سایت مشتری» نمونه است که آن را با یک تگ `<script>` لود می‌کند. بعد از تغییر کد ویجت، `npm run build` (یا `npm run dev` برای بازسازی خودکار) را اجرا و صفحه را رفرش کنید.
+
+در صفحه ویجت (`:5174`) روی «Chat» بزنید و پیام بفرستید؛ همان لحظه در پنل (`:5173`) ظاهر می‌شود و می‌توانید جواب بدهید.
+
+### نصب ویجت روی یک سایت
+```html
+<script src="https://your-cdn/widget.js" data-site-key="SITE_KEY" data-api-url="https://api.example.com/api/v1" async></script>
+```
+فقط origin هایی که در `sites.allowed_origins` ثبت شده‌اند می‌توانند از `SITE_KEY` استفاده کنند (قالب‌ها و قاعده fail-closed در [`docs/slice-1.md`](docs/slice-1.md)). seeder سایت نمونه را برای `http://localhost:5174` مجاز می‌کند.
+
+### بعد از گرفتن کد جدید
+```sh
+cd backend && composer install && php artisan migrate && php artisan db:seed
+```
+`db:seed` لازم است: سایت‌هایی که قبل از برش ۱ ساخته شده‌اند `allowed_origins` ندارند و تا ثبت origin بسته می‌مانند.
 
 ### تست و کیفیت کد
 ```sh
@@ -48,7 +62,8 @@ backend/
   app/Actions/        منطق کاربردی (مثلاً SendMessage)
   app/Enums/          مقادیر مجاز (WorkspaceRole, ConversationStatus, SenderType)
   app/Events/         رویدادهای broadcast
-  app/Http/           Controller نازک، Form Request، Resource
+  app/Http/           Controller نازک، Form Request، Resource، Middleware (Origin، فعالیت visitor)
+  app/Support/        منطق کوچک بدون وابستگی به فریم‌ورک (OriginPolicy)
   app/Models/
   routes/api.php      /api/v1/...
   routes/channels.php مجوز کانال‌های WebSocket
