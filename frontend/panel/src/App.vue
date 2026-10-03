@@ -1,5 +1,5 @@
 <script setup>
-import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { echo } from './echo'
 import { getMe, listConversations, listMessages, sendReply } from './api'
 
@@ -10,6 +10,10 @@ const draft = ref('')
 const error = ref('')
 const messagesEl = ref(null)
 const workspaceId = ref(null)
+
+const selected = computed(() => conversations.value.find((c) => c.id === selectedId.value))
+const visitorName = (visitor) => visitor?.name ?? `Visitor #${visitor?.id}`
+const formatDate = (iso) => (iso ? new Date(iso).toLocaleString() : '')
 
 const byActivity = (a, b) => (b.last_message_at ?? '').localeCompare(a.last_message_at ?? '')
 
@@ -93,7 +97,7 @@ onBeforeUnmount(() => {
         :class="{ active: c.id === selectedId }"
         @click="select(c.id)"
       >
-        <strong>{{ c.visitor.name ?? `Visitor #${c.visitor.id}` }}</strong>
+        <strong>{{ visitorName(c.visitor) }}</strong>
         <span class="muted">{{ c.latest_message?.body }}</span>
       </button>
     </aside>
@@ -101,6 +105,16 @@ onBeforeUnmount(() => {
     <section class="chat">
       <p v-if="!selectedId" class="muted">Select a conversation.</p>
       <template v-else>
+        <header v-if="selected" class="visitor">
+          <strong>{{ visitorName(selected.visitor) }}</strong>
+          <span v-if="selected.visitor.email">{{ selected.visitor.email }}</span>
+          <dl>
+            <dt>IP</dt><dd>{{ selected.visitor.ip_address ?? '—' }}</dd>
+            <dt>Browser</dt><dd :title="selected.visitor.user_agent">{{ selected.visitor.user_agent ?? '—' }}</dd>
+            <dt>Page</dt><dd :title="selected.visitor.initial_url">{{ selected.visitor.initial_url ?? '—' }}</dd>
+            <dt>Last seen</dt><dd>{{ formatDate(selected.visitor.last_seen_at) || '—' }}</dd>
+          </dl>
+        </header>
         <div ref="messagesEl" class="messages">
           <div v-for="m in messages" :key="m.id" class="bubble" :class="m.sender_type">{{ m.body }}</div>
         </div>
@@ -122,6 +136,11 @@ body { margin: 0; font-family: system-ui, sans-serif; }
 .item { display: flex; flex-direction: column; width: 100%; text-align: left; gap: 2px; padding: 10px; border: 0; background: none; border-radius: 6px; cursor: pointer; }
 .item.active, .item:hover { background: #eef2ff; }
 .muted { color: #777; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.visitor { border-bottom: 1px solid #eee; padding-bottom: 8px; margin-bottom: 8px; font-size: 13px; }
+.visitor span { margin-left: 8px; color: #555; }
+.visitor dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; margin: 6px 0 0; }
+.visitor dt { color: #777; }
+.visitor dd { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat { display: flex; flex-direction: column; padding: 12px; min-height: 0; }
 .messages { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
 .bubble { max-width: 70%; padding: 8px 12px; border-radius: 12px; background: #f1f1f1; align-self: flex-start; white-space: pre-wrap; }
