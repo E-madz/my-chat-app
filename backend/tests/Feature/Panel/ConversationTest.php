@@ -4,6 +4,8 @@ namespace Tests\Feature\Panel;
 
 use App\Models\Conversation;
 use App\Models\Message;
+use App\Models\Site;
+use App\Models\Visitor;
 use App\Models\WorkspaceMember;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\ActsAsPanelMember;
@@ -41,5 +43,31 @@ class ConversationTest extends TestCase
         $this->assertSame([$newer->id, $older->id], array_column($response->json('data'), 'id'));
         $this->assertSame('Latest words', $response->json('data.0.latest_message.body'));
         $this->assertSame('open', $response->json('data.0.status'));
+    }
+
+    public function test_it_shows_operators_who_the_visitor_is_without_leaking_the_token(): void
+    {
+        $member = WorkspaceMember::factory()->create();
+        $visitor = Visitor::factory()->create([
+            'site_id' => Site::factory()->create(['workspace_id' => $member->workspace_id]),
+            'name' => 'Sara',
+            'email' => 'sara@example.com',
+            'ip_address' => '203.0.113.7',
+            'user_agent' => 'TestBrowser',
+            'initial_url' => 'https://shop.example.com/pricing',
+        ]);
+        Conversation::factory()->create(['visitor_id' => $visitor->id]);
+
+        $response = $this->getJson('/api/v1/panel/conversations', $this->panelHeaders($member))->assertOk();
+
+        $this->assertSame([
+            'id' => $visitor->id,
+            'name' => 'Sara',
+            'email' => 'sara@example.com',
+            'ip_address' => '203.0.113.7',
+            'user_agent' => 'TestBrowser',
+            'initial_url' => 'https://shop.example.com/pricing',
+        ], collect($response->json('data.0.visitor'))->only(['id', 'name', 'email', 'ip_address', 'user_agent', 'initial_url'])->all());
+        $this->assertStringNotContainsString($visitor->token_hash, $response->getContent());
     }
 }

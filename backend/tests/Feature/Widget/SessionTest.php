@@ -5,17 +5,18 @@ namespace Tests\Feature\Widget;
 use App\Models\Site;
 use App\Models\Visitor;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\InteractsWithWidget;
 use Tests\TestCase;
 
 class SessionTest extends TestCase
 {
-    use RefreshDatabase;
+    use InteractsWithWidget, RefreshDatabase;
 
     public function test_it_issues_a_visitor_token_and_stores_only_its_hash(): void
     {
         $site = Site::factory()->create();
 
-        $response = $this->postJson('/api/v1/widget/session', ['site_key' => $site->site_key]);
+        $response = $this->postJson('/api/v1/widget/session', ['site_key' => $site->site_key], $this->widgetHeaders());
 
         $response->assertCreated()->assertJsonStructure(['data' => ['visitor_id', 'token']]);
 
@@ -30,7 +31,7 @@ class SessionTest extends TestCase
 
     public function test_it_rejects_an_unknown_site_key(): void
     {
-        $this->postJson('/api/v1/widget/session', ['site_key' => 'nope'])
+        $this->postJson('/api/v1/widget/session', ['site_key' => 'nope'], $this->widgetHeaders())
             ->assertUnprocessable()
             ->assertJsonValidationErrors('site_key');
 
@@ -39,6 +40,6 @@ class SessionTest extends TestCase
 
     public function test_it_requires_a_site_key(): void
     {
-        $this->postJson('/api/v1/widget/session')->assertUnprocessable()->assertJsonValidationErrors('site_key');
+        $this->postJson('/api/v1/widget/session', [], $this->widgetHeaders())->assertUnprocessable()->assertJsonValidationErrors('site_key');
     }
 }

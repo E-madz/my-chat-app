@@ -7,11 +7,12 @@ use App\Models\Visitor;
 use App\Models\WorkspaceMember;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\ActsAsPanelMember;
+use Tests\Concerns\InteractsWithWidget;
 use Tests\TestCase;
 
 class ChannelAuthorizationTest extends TestCase
 {
-    use ActsAsPanelMember, RefreshDatabase;
+    use ActsAsPanelMember, InteractsWithWidget, RefreshDatabase;
 
     protected function setUp(): void
     {
@@ -59,7 +60,7 @@ class ChannelAuthorizationTest extends TestCase
     {
         [$visitor, $token] = Visitor::issueFor(Site::factory()->create());
 
-        $this->authorizeChannel("visitor.{$visitor->id}", ['Authorization' => "Bearer {$token}"])
+        $this->authorizeChannel("visitor.{$visitor->id}", $this->widgetHeaders($token))
             ->assertOk()
             ->assertJsonStructure(['auth']);
     }
@@ -69,10 +70,26 @@ class ChannelAuthorizationTest extends TestCase
         $site = Site::factory()->create();
         [, $token] = Visitor::issueFor($site);
         [$other] = Visitor::issueFor($site);
-        $headers = ['Authorization' => "Bearer {$token}"];
+        $headers = $this->widgetHeaders($token);
 
         $this->authorizeChannel("visitor.{$other->id}", $headers)->assertForbidden();
         $this->authorizeChannel("workspace.{$site->workspace_id}", $headers)->assertForbidden();
+    }
+
+    public function test_a_visitor_cannot_listen_from_an_origin_their_site_does_not_allow(): void
+    {
+        [$visitor, $token] = Visitor::issueFor(Site::factory()->create());
+
+        $this->authorizeChannel("visitor.{$visitor->id}", $this->widgetHeaders($token, 'https://evil.test'))->assertForbidden();
+        $this->authorizeChannel("visitor.{$visitor->id}", ['Authorization' => "Bearer {$token}"])->assertForbidden();
+    }
+
+    public function test_a_visitor_with_an_expired_token_cannot_listen(): void
+    {
+        [$visitor, $token] = Visitor::issueFor(Site::factory()->create());
+        $visitor->forceFill(['last_seen_at' => now()->subDays(31)])->save();
+
+        $this->authorizeChannel("visitor.{$visitor->id}", $this->widgetHeaders($token))->assertForbidden();
     }
 
     public function test_anonymous_requests_are_rejected(): void

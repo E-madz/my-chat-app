@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Widget;
 use App\Enums\ConversationStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\MessageResource;
+use App\Http\Resources\VisitorProfileResource;
 use App\Models\Message;
 use App\Models\Visitor;
 use Illuminate\Http\JsonResponse;
@@ -12,7 +13,10 @@ use Illuminate\Http\Request;
 
 class ConversationController extends Controller
 {
-    /** The visitor's open conversation with its latest messages, so a reload resumes the chat. */
+    /**
+     * The visitor's open conversation with its latest messages, so a reload resumes the chat,
+     * plus the visitor's own profile and the (public) realtime settings the widget connects with.
+     */
     public function show(Request $request): JsonResponse
     {
         /** @var Visitor $visitor */
@@ -30,6 +34,8 @@ class ConversationController extends Controller
         return response()->json(['data' => [
             'conversation_id' => $conversation?->id,
             'messages' => MessageResource::collection($messages)->resolve(),
+            'visitor' => VisitorProfileResource::make($visitor)->resolve(),
+            'realtime' => config('chat.realtime'),
         ]]);
     }
 }

@@ -16,6 +16,7 @@ class SiteFactory extends Factory
             'workspace_id' => Workspace::factory(),
             'name' => fake()->domainName(),
             'site_key' => Str::random(32),
+            'allowed_origins' => ['https://widget.test'],
         ];
     }
 }

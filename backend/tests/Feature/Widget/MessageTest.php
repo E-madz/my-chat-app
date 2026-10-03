@@ -8,22 +8,14 @@ use App\Events\MessageSent;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\Site;
-use App\Models\Visitor;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
+use Tests\Concerns\InteractsWithWidget;
 use Tests\TestCase;
 
 class MessageTest extends TestCase
 {
-    use RefreshDatabase;
-
-    /** @return array{0: Visitor, 1: array<string, string>} */
-    private function visitorWithHeaders(?Site $site = null): array
-    {
-        [$visitor, $token] = Visitor::issueFor($site ?? Site::factory()->create());
-
-        return [$visitor, ['Authorization' => "Bearer {$token}"]];
-    }
+    use InteractsWithWidget, RefreshDatabase;
 
     public function test_the_first_message_starts_a_conversation_and_is_broadcast(): void
     {
@@ -77,8 +69,8 @@ class MessageTest extends TestCase
 
     public function test_it_requires_a_valid_visitor_token(): void
     {
-        $this->postJson('/api/v1/widget/messages', ['body' => 'Hi'])->assertUnauthorized();
-        $this->postJson('/api/v1/widget/messages', ['body' => 'Hi'], ['Authorization' => 'Bearer wrong'])->assertUnauthorized();
+        $this->postJson('/api/v1/widget/messages', ['body' => 'Hi'], $this->widgetHeaders())->assertUnauthorized();
+        $this->postJson('/api/v1/widget/messages', ['body' => 'Hi'], $this->widgetHeaders('wrong'))->assertUnauthorized();
 
         $this->assertDatabaseCount('messages', 0);
     }
@@ -87,7 +79,7 @@ class MessageTest extends TestCase
     {
         [$visitor] = $this->visitorWithHeaders();
 
-        $this->postJson('/api/v1/widget/messages', ['body' => 'Hi'], ['Authorization' => "Bearer {$visitor->token_hash}"])
+        $this->postJson('/api/v1/widget/messages', ['body' => 'Hi'], $this->widgetHeaders($visitor->token_hash))
             ->assertUnauthorized();
     }
 
@@ -138,6 +130,6 @@ class MessageTest extends TestCase
 
     public function test_the_conversation_endpoint_requires_a_valid_token(): void
     {
-        $this->getJson('/api/v1/widget/conversation')->assertUnauthorized();
+        $this->getJson('/api/v1/widget/conversation', $this->widgetHeaders())->assertUnauthorized();
     }
 }

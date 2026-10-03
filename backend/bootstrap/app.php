@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Middleware\EnsureAllowedOrigin;
+use App\Http\Middleware\TouchVisitor;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -19,7 +21,10 @@ return Application::configure(basePath: dirname(__DIR__))
         ['prefix' => 'api/v1', 'middleware' => ['api']],
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        $middleware->alias([
+            'widget.origin' => EnsureAllowedOrigin::class,
+            'widget.touch' => TouchVisitor::class,
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

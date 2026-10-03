@@ -2,17 +2,32 @@
 
 namespace App\Models;
 
+use App\Support\OriginPolicy;
 use Database\Factories\SiteFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['workspace_id', 'name', 'site_key'])]
+#[Fillable(['workspace_id', 'name', 'site_key', 'allowed_origins'])]
 class Site extends Model
 {
     /** @use HasFactory<SiteFactory> */
     use HasFactory;
+
+    /** @return array<string, string> */
+    protected function casts(): array
+    {
+        return [
+            'allowed_origins' => 'array',
+        ];
+    }
+
+    /** Whether a browser Origin header may use this site's key. Fails closed when none are configured. */
+    public function allowsOrigin(?string $origin): bool
+    {
+        return OriginPolicy::allows($this->allowed_origins, $origin);
+    }
 
     /** @return BelongsTo<Workspace, $this> */
     public function workspace(): BelongsTo
