@@ -1,7 +1,8 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
-import { echo } from './echo'
-import { getMe, listConversations, listMessages, sendReply } from './api'
+import { auth } from './auth'
+import { connectEcho, disconnectEcho } from './echo'
+import { UnauthorizedError, getMe, listConversations, listMessages, sendReply } from './api'
 
 const conversations = ref([])
 const selectedId = ref(null)
@@ -9,7 +10,6 @@ const messages = ref([])
 const draft = ref('')
 const error = ref('')
 const messagesEl = ref(null)
-const workspaceId = ref(null)
 
 const selected = computed(() => conversations.value.find((c) => c.id === selectedId.value))
 const visitorName = (visitor) => visitor?.name ?? `Visitor #${visitor?.id}`
@@ -70,6 +70,7 @@ async function submit() {
     appendMessage(await sendReply(selectedId.value, body))
     await scrollToEnd()
   } catch (e) {
+    if (e instanceof UnauthorizedError) return // signed out: the login screen replaces this view
     draft.value = body
     error.value = e.message
   }
@@ -77,22 +78,24 @@ async function submit() {
 
 onMounted(async () => {
   try {
+    // Refresh who we are (the role may have changed since the token was issued).
     const me = await getMe()
-    workspaceId.value = me.workspace_id
+    auth.member = me
+
     // The leading dot opts out of Echo's namespace prefix: the event is named by broadcastAs().
-    echo
+    connectEcho(auth.token)
       .private(`workspace.${me.workspace_id}`)
       .listen('.message.sent', onMessageSent)
       .listen('.visitor.updated', onVisitorUpdated)
     await loadConversations()
   } catch (e) {
+    if (e instanceof UnauthorizedError) return
     error.value = e.message
   }
 })
 
-onBeforeUnmount(() => {
-  if (workspaceId.value) echo.leave(`workspace.${workspaceId.value}`)
-})
+// Signing out unmounts this view; drop the socket so a stale token cannot keep listening.
+onBeforeUnmount(disconnectEcho)
 </script>
 
 <template>
@@ -139,8 +142,7 @@ onBeforeUnmount(() => {
 </template>
 
 <style>
-body { margin: 0; font-family: system-ui, sans-serif; }
-.panel { display: grid; grid-template-columns: 320px 1fr; height: 100vh; }
+.panel { display: grid; grid-template-columns: 320px 1fr; flex: 1; min-height: 0; }
 .list { border-right: 1px solid #ddd; overflow-y: auto; padding: 12px; }
 .list h1 { font-size: 18px; margin: 0 0 12px; }
 .item { display: flex; flex-direction: column; width: 100%; text-align: left; gap: 2px; padding: 10px; border: 0; background: none; border-radius: 6px; cursor: pointer; }
