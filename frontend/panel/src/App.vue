@@ -53,6 +53,13 @@ async function onMessageSent({ message }) {
   }
 }
 
+function onVisitorUpdated({ visitor }) {
+  // The visitor's name/email changed in the widget: refresh every conversation of theirs, live.
+  for (const conversation of conversations.value) {
+    if (conversation.visitor?.id === visitor.id) conversation.visitor = visitor
+  }
+}
+
 async function submit() {
   const body = draft.value.trim()
   if (!body || !selectedId.value) return
@@ -73,7 +80,10 @@ onMounted(async () => {
     const me = await getMe()
     workspaceId.value = me.workspace_id
     // The leading dot opts out of Echo's namespace prefix: the event is named by broadcastAs().
-    echo.private(`workspace.${me.workspace_id}`).listen('.message.sent', onMessageSent)
+    echo
+      .private(`workspace.${me.workspace_id}`)
+      .listen('.message.sent', onMessageSent)
+      .listen('.visitor.updated', onVisitorUpdated)
     await loadConversations()
   } catch (e) {
     error.value = e.message

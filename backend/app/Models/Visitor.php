@@ -76,7 +76,11 @@ class Visitor extends Authenticatable
 
         // Plain query: no model events, and updated_at is not bumped by mere presence.
         self::whereKey($this->id)->update(['last_seen_at' => $now]);
+
+        // Already persisted above: mirror it on this instance without leaving it dirty, so a later
+        // save() on the same request does not write it again or report it as a change.
         $this->last_seen_at = $now;
+        $this->syncOriginalAttribute('last_seen_at');
     }
 
     /** @return BelongsTo<Workspace, $this> */

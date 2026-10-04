@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Widget;
 
+use App\Events\VisitorUpdated;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\UpdateVisitorRequest;
 use App\Http\Resources\VisitorProfileResource;
@@ -17,6 +18,11 @@ class VisitorController extends Controller
         $visitor = $request->user('widget');
 
         $visitor->update($request->validated());
+
+        // Only tell operators when something actually changed.
+        if ($visitor->wasChanged()) {
+            VisitorUpdated::dispatch($visitor);
+        }
 
         return VisitorProfileResource::make($visitor);
     }

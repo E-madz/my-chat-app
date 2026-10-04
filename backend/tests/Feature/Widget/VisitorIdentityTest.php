@@ -3,8 +3,10 @@
 namespace Tests\Feature\Widget;
 
 use App\Events\MessageSent;
+use App\Events\VisitorUpdated;
 use App\Models\Site;
 use App\Models\Visitor;
+use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Tests\Concerns\InteractsWithWidget;
@@ -202,5 +204,67 @@ class VisitorIdentityTest extends TestCase
             ->assertJsonPath('data.visitor', ['id' => $visitor->id, 'name' => 'Sara', 'email' => null])
             ->assertJsonPath('data.realtime', ['key' => 'pub-key', 'host' => 'ws.example.com', 'port' => 443, 'scheme' => 'https'])
             ->assertJsonMissingPath('data.realtime.secret');
+    }
+
+    public function test_operators_are_told_when_a_visitor_changes_their_profile(): void
+    {
+        Event::fake([VisitorUpdated::class]);
+        [$visitor, $headers] = $this->visitorWithHeaders();
+
+        $this->patchJson('/api/v1/widget/visitor', ['name' => 'Sara', 'email' => 'sara@example.com'], $headers)->assertOk();
+
+        Event::assertDispatchedTimes(VisitorUpdated::class, 1);
+        Event::assertDispatched(VisitorUpdated::class, fn (VisitorUpdated $e) => $e->visitor->is($visitor) && $e->visitor->name === 'Sara');
+    }
+
+    public function test_nothing_is_broadcast_when_nothing_changed(): void
+    {
+        Event::fake([VisitorUpdated::class]);
+        [$visitor, $headers] = $this->visitorWithHeaders();
+        $visitor->forceFill(['name' => 'Sara'])->save();
+
+        $this->patchJson('/api/v1/widget/visitor', ['name' => 'Sara'], $headers)->assertOk();
+        $this->patchJson('/api/v1/widget/visitor', [], $headers)->assertOk();
+
+        Event::assertNotDispatched(VisitorUpdated::class);
+    }
+
+    public function test_recording_activity_is_not_mistaken_for_a_profile_change(): void
+    {
+        // A stale last_seen_at makes the request record activity before the profile is saved.
+        Event::fake([VisitorUpdated::class]);
+        [$visitor, $headers] = $this->visitorWithHeaders();
+        $visitor->forceFill(['name' => 'Sara', 'last_seen_at' => now()->subMinutes(10)])->save();
+        $updatedAt = $visitor->fresh()->updated_at;
+
+        $this->patchJson('/api/v1/widget/visitor', ['name' => 'Sara'], $headers)->assertOk();
+
+        Event::assertNotDispatched(VisitorUpdated::class);
+        $this->assertTrue($visitor->fresh()->last_seen_at->gt(now()->subMinute()), 'activity should still be recorded');
+        $this->assertEquals($updatedAt, $visitor->fresh()->updated_at);
+    }
+
+    public function test_nothing_is_broadcast_for_an_invalid_update(): void
+    {
+        Event::fake([VisitorUpdated::class]);
+        [, $headers] = $this->visitorWithHeaders();
+
+        $this->patchJson('/api/v1/widget/visitor', ['email' => 'nope'], $headers)->assertUnprocessable();
+
+        Event::assertNotDispatched(VisitorUpdated::class);
+    }
+
+    public function test_the_visitor_update_goes_to_the_workspace_channel_only(): void
+    {
+        [$visitor] = $this->visitorWithHeaders();
+        $visitor->forceFill(['name' => 'Sara', 'ip_address' => '203.0.113.7'])->save();
+        $event = new VisitorUpdated($visitor);
+
+        // The payload carries the IP address, so it must never be sent to the visitor's own channel.
+        $this->assertEquals([new PrivateChannel("workspace.{$visitor->workspace_id}")], $event->broadcastOn());
+        $this->assertSame('visitor.updated', $event->broadcastAs());
+        $this->assertSame('Sara', $event->broadcastWith()['visitor']['name']);
+        $this->assertSame('203.0.113.7', $event->broadcastWith()['visitor']['ip_address']);
+        $this->assertArrayNotHasKey('token_hash', $event->broadcastWith()['visitor']);
     }
 }
