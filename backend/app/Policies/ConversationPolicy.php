@@ -21,4 +21,10 @@ class ConversationPolicy
     {
         return $this->view($member, $conversation);
     }
+
+    /** Close, reopen and mark-as-read: anyone who may read the conversation. */
+    public function manage(WorkspaceMember $member, Conversation $conversation): bool
+    {
+        return $this->view($member, $conversation);
+    }
 }

@@ -13,14 +13,12 @@ class ConversationResource extends JsonResource
     public function toArray(Request $request): array
     {
         return [
-            'id' => $this->id,
-            'status' => $this->status->value,
+            ...ConversationStateResource::make($this->resource)->toArray($request),
             'site_id' => $this->site_id,
             // Which website the visitor is chatting on. Just the name: operators never see site keys.
             'site' => $this->whenLoaded('site', fn () => ['id' => $this->site->id, 'name' => $this->site->name]),
             'visitor_id' => $this->visitor_id,
             'visitor' => VisitorResource::make($this->whenLoaded('visitor')),
-            'last_message_at' => $this->last_message_at,
             'latest_message' => MessageResource::make($this->whenLoaded('latestMessage')),
         ];
     }

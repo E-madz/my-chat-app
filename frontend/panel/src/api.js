@@ -78,7 +78,12 @@ export const changePassword = (current, next, confirmation) =>
   request('PUT', '/auth/password', { body: { current_password: current, password: next, password_confirmation: confirmation } })
 
 export const getMe = () => request('GET', '/auth/me')
-export const listConversations = () => request('GET', '/panel/conversations')
+/** `status`: 'active' (open + pending), 'open', 'pending' or 'closed'; omitted lists everything. */
+export const listConversations = (status) => request('GET', '/panel/conversations', { query: { status } })
+export const closeConversation = (id) => request('POST', `/panel/conversations/${id}/close`)
+export const reopenConversation = (id) => request('POST', `/panel/conversations/${id}/reopen`)
+/** The team has read the visitor's messages up to `seq`. */
+export const markConversationRead = (id, seq) => request('POST', `/panel/conversations/${id}/read`, { body: { seq } })
 /** A window of messages: `{ before_seq }` pages back, `{ after_seq }` recovers a gap. Resolves `{ data, meta }`. */
 export const listMessages = (conversationId, query) =>
   request('GET', `/panel/conversations/${conversationId}/messages`, { query, envelope: true })

@@ -2,6 +2,7 @@
 
 namespace App\Events;
 
+use App\Http\Resources\VisitorConversationStateResource;
 use App\Http\Resources\VisitorMessageResource;
 use App\Models\Message;
 use Illuminate\Broadcasting\Channel;
@@ -36,6 +37,9 @@ class MessageSentToVisitor implements ShouldBroadcast, ShouldDispatchAfterCommit
     /** @return array<string, mixed> */
     public function broadcastWith(): array
     {
-        return ['message' => VisitorMessageResource::make($this->message)->resolve()];
+        return [
+            'message' => VisitorMessageResource::make($this->message)->resolve(),
+            'conversation' => VisitorConversationStateResource::make($this->message->conversation)->resolve(),
+        ];
     }
 }

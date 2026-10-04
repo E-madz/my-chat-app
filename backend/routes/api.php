@@ -24,6 +24,8 @@ Route::prefix('widget')->group(function () {
             ->middleware('throttle:widget-messages');
         Route::get('messages', [Widget\MessageController::class, 'index'])
             ->middleware('throttle:widget-read');
+        Route::post('read', [Widget\ConversationController::class, 'read'])
+            ->middleware('throttle:widget-read');
         Route::patch('visitor', [Widget\VisitorController::class, 'update'])
             ->middleware('throttle:widget-profile');
     });
@@ -41,6 +43,9 @@ Route::prefix('auth')->group(function () {
 
 Route::prefix('panel')->middleware(['auth:panel', 'panel.workspace', 'throttle:panel'])->group(function () {
     Route::get('conversations', [Panel\ConversationController::class, 'index']);
+    Route::post('conversations/{conversation}/close', [Panel\ConversationController::class, 'close']);
+    Route::post('conversations/{conversation}/reopen', [Panel\ConversationController::class, 'reopen']);
+    Route::post('conversations/{conversation}/read', [Panel\ConversationController::class, 'read']);
     Route::get('conversations/{conversation}/messages', [Panel\MessageController::class, 'index']);
     Route::post('conversations/{conversation}/messages', [Panel\MessageController::class, 'store']);
 

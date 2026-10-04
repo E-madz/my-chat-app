@@ -2,6 +2,7 @@
 
 namespace App\Events;
 
+use App\Http\Resources\ConversationStateResource;
 use App\Http\Resources\MessageResource;
 use App\Models\Message;
 use Illuminate\Broadcasting\Channel;
@@ -37,6 +38,11 @@ class MessageSent implements ShouldBroadcast, ShouldDispatchAfterCommit
     /** @return array<string, mixed> */
     public function broadcastWith(): array
     {
-        return ['message' => MessageResource::make($this->message)->resolve()];
+        // The conversation's new state rides along (status, unread count, ...), so one event is enough
+        // to update both the open chat and the inbox list.
+        return [
+            'message' => MessageResource::make($this->message)->resolve(),
+            'conversation' => ConversationStateResource::make($this->message->conversation)->resolve(),
+        ];
     }
 }

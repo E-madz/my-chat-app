@@ -69,7 +69,9 @@ return [
             'connection' => env('REDIS_QUEUE_CONNECTION', 'default'),
             'queue' => env('REDIS_QUEUE', 'default'),
             'retry_after' => (int) env('REDIS_QUEUE_RETRY_AFTER', 90),
-            'block_for' => null,
+            // Wait for a job on Redis instead of polling every `--sleep` seconds (3 by default). Chat
+            // events are broadcast through this queue, so polling would delay every message by up to 3s.
+            'block_for' => 5,
             'after_commit' => false,
         ],
 

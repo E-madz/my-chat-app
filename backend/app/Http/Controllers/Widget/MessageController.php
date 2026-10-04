@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Widget;
 
 use App\Actions\SendMessage;
-use App\Enums\ConversationStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ListMessagesRequest;
 use App\Http\Requests\SendMessageRequest;
@@ -34,7 +33,7 @@ class MessageController extends Controller
         /** @var Visitor $visitor */
         $visitor = $request->user('widget');
 
-        $conversation = $visitor->conversations()->where('status', ConversationStatus::Open)->latest('id')->first();
+        $conversation = $visitor->activeConversation();
 
         if ($conversation === null) {
             return response()->json(['data' => [], 'meta' => ['has_more_before' => false, 'last_seq' => 0]]);

@@ -2,10 +2,12 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { auth } from './auth'
 import { connectEcho, disconnectEcho } from './echo'
-import { ConflictError, ForbiddenError, NotFoundError, UnauthorizedError, ValidationError, getMe, listConversations, listMessages, newClientMessageId, sendReply } from './api'
+import { ConflictError, ForbiddenError, NotFoundError, UnauthorizedError, ValidationError, closeConversation, getMe, listConversations, listMessages, markConversationRead, newClientMessageId, reopenConversation, sendReply } from './api'
 
+const tab = ref('active') // 'active' (open + pending) | 'closed'
 const conversations = ref([])
 const selectedId = ref(null)
+const snapshot = ref(null) // the open conversation, kept even after it leaves the current tab (e.g. just closed)
 const messages = ref([]) // confirmed by the server, ordered by seq
 const outbox = ref([]) // replies not yet confirmed: { conversation_id, client_message_id, body, status: 'sending' | 'failed' }
 const hasMoreBefore = ref(false)
@@ -15,7 +17,14 @@ const error = ref('')
 const messagesEl = ref(null)
 
 const timeline = computed(() => [...messages.value, ...outbox.value.filter((o) => o.conversation_id === selectedId.value)])
-const selected = computed(() => conversations.value.find((c) => c.id === selectedId.value))
+const selected = computed(() => conversations.value.find((c) => c.id === selectedId.value) ?? snapshot.value)
+const isClosed = computed(() => selected.value?.status === 'closed')
+// The newest operator message the visitor has seen: it gets the "Seen" mark.
+const seenMessageId = computed(() => {
+  const readSeq = selected.value?.visitor_read_seq ?? 0
+  const seen = messages.value.filter((m) => m.sender_type === 'operator' && m.seq <= readSeq)
+  return seen.length ? seen[seen.length - 1].id : null
+})
 const visitorName = (visitor) => visitor?.name ?? `Visitor #${visitor?.id}`
 // Who wrote an operator message. A removed member's name is kept, marked as removed.
 const senderLabel = (message) => {
@@ -28,11 +37,20 @@ const formatDate = (iso) => (iso ? new Date(iso).toLocaleString() : '')
 const byActivity = (a, b) => (b.last_message_at ?? '').localeCompare(a.last_message_at ?? '')
 
 async function loadConversations() {
-  conversations.value = (await listConversations()).sort(byActivity)
+  conversations.value = (await listConversations(tab.value)).sort(byActivity)
 }
 
-async function select(id) {
+async function switchTab(next) {
+  if (tab.value === next) return
+  tab.value = next
+  error.value = ''
+  await loadConversations()
+}
+
+async function select(conversation) {
+  const id = conversation.id
   selectedId.value = id
+  snapshot.value = conversation
   messages.value = []
   hasMoreBefore.value = false
   const page = await listMessages(id)
@@ -40,7 +58,51 @@ async function select(id) {
   messages.value = page.data
   hasMoreBefore.value = page.meta.has_more_before
   await scrollToEnd()
+  await markRead()
 }
+
+const belongsToTab = (status) => (tab.value === 'closed' ? status === 'closed' : status !== 'closed')
+
+/** Merge a conversation's new state (status, unread count, read cursors...) into everything that shows it. */
+async function applyState(state) {
+  const known = conversations.value.find((c) => c.id === state.id)
+
+  if (known) {
+    Object.assign(known, state)
+    if (!belongsToTab(state.status)) conversations.value = conversations.value.filter((c) => c.id !== state.id)
+  } else if (belongsToTab(state.status)) {
+    await loadConversations()
+  }
+
+  if (snapshot.value?.id === state.id) Object.assign(snapshot.value, state)
+  conversations.value.sort(byActivity)
+}
+
+/** Tell the server the team has read what is on screen (only while this tab is actually visible). */
+async function markRead() {
+  const conversation = selected.value
+  if (!conversation || document.visibilityState !== 'visible') return
+  const newest = messages.value.reduce((max, m) => Math.max(max, m.seq), 0)
+  if (newest <= conversation.team_read_seq) return
+  try {
+    await applyState(await markConversationRead(conversation.id, newest))
+  } catch (e) {
+    if (!(e instanceof UnauthorizedError)) console.warn('could not mark as read', e)
+  }
+}
+
+async function changeStatus(action) {
+  const conversation = selected.value
+  if (!conversation) return
+  error.value = ''
+  try {
+    await applyState(await action(conversation.id))
+  } catch (e) {
+    if (!(e instanceof UnauthorizedError)) error.value = e.message
+  }
+}
+const close = () => changeStatus(closeConversation)
+const reopen = () => changeStatus(reopenConversation)
 
 async function loadEarlier() {
   if (loadingEarlier.value || !hasMoreBefore.value) return
@@ -77,6 +139,7 @@ async function recoverGap() {
       more = page.meta.has_more_after && page.data.length > 0
     }
     await scrollToEnd()
+    await markRead()
   } catch (e) {
     if (!(e instanceof UnauthorizedError)) console.warn('could not catch up after reconnecting', e)
   }
@@ -96,16 +159,11 @@ function addMessage(message) {
   else messages.value.splice(at, 0, message)
 }
 
-async function onMessageSent({ message }) {
+async function onMessageSent({ message, conversation }) {
+  // The event carries the conversation's new state: one event updates the chat and the list.
   const known = conversations.value.find((c) => c.id === message.conversation_id)
-
-  if (!known) {
-    await loadConversations()
-  } else {
-    known.last_message_at = message.created_at
-    known.latest_message = message
-    conversations.value.sort(byActivity)
-  }
+  if (known) known.latest_message = message
+  await applyState(conversation)
 
   if (message.conversation_id === selectedId.value) {
     const first = messages.value[0]
@@ -114,7 +172,12 @@ async function onMessageSent({ message }) {
     if (last > 0 && message.seq > last + 1) await recoverGap() // numbers are gap-free: a jump means missed events
     else addMessage(message)
     await scrollToEnd()
+    if (message.sender_type === 'visitor') await markRead()
   }
+}
+
+function onConversationUpdated({ conversation }) {
+  return applyState(conversation)
 }
 
 function onVisitorUpdated({ visitor }) {
@@ -171,6 +234,7 @@ onMounted(async () => {
     echo
       .private(`workspace.${me.workspace_id}`)
       .listen('.message.sent', onMessageSent)
+      .listen('.conversation.updated', onConversationUpdated)
       .listen('.visitor.updated', onVisitorUpdated)
     // Events broadcast while the socket was down are lost to it: re-fetch them on every reconnect.
     let wasConnected = false
@@ -187,6 +251,9 @@ onMounted(async () => {
 })
 
 // Signing out unmounts this view; drop the socket so a stale token cannot keep listening.
+const onVisible = () => markRead()
+onMounted(() => document.addEventListener('visibilitychange', onVisible))
+onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible))
 onBeforeUnmount(disconnectEcho)
 </script>
 
@@ -194,16 +261,22 @@ onBeforeUnmount(disconnectEcho)
   <main class="panel">
     <aside class="list">
       <h1>Conversations</h1>
-      <p v-if="!conversations.length" class="muted">No conversations yet.</p>
+      <div class="inbox-tabs" role="tablist">
+        <button type="button" role="tab" :aria-selected="tab === 'active'" :class="{ on: tab === 'active' }" @click="switchTab('active')">Active</button>
+        <button type="button" role="tab" :aria-selected="tab === 'closed'" :class="{ on: tab === 'closed' }" @click="switchTab('closed')">Closed</button>
+      </div>
+      <p v-if="!conversations.length" class="muted">{{ tab === 'closed' ? 'No closed conversations.' : 'No conversations yet.' }}</p>
       <button
         v-for="c in conversations"
         :key="c.id"
         class="item"
         :class="{ active: c.id === selectedId }"
-        @click="select(c.id)"
+        @click="select(c)"
       >
         <span class="item-head">
           <strong>{{ visitorName(c.visitor) }}</strong>
+          <span v-if="c.unread_count > 0" class="unread" :title="`${c.unread_count} unread`">{{ c.unread_count }}</span>
+          <span class="status" :class="c.status">{{ c.status }}</span>
           <span v-if="c.site" class="site-tag" :title="`Website: ${c.site.name}`">{{ c.site.name }}</span>
         </span>
         <span class="muted" dir="auto">{{ c.latest_message?.body }}</span>
@@ -215,7 +288,10 @@ onBeforeUnmount(disconnectEcho)
       <template v-else>
         <header v-if="selected" class="visitor">
           <strong>{{ visitorName(selected.visitor) }}</strong>
+          <span class="status" :class="selected.status">{{ selected.status }}</span>
           <span v-if="selected.visitor.email">{{ selected.visitor.email }}</span>
+          <button v-if="!isClosed" type="button" class="state-btn" @click="close">Close conversation</button>
+          <button v-else type="button" class="state-btn" @click="reopen">Reopen</button>
           <dl>
             <dt>Site</dt><dd>{{ selected.site?.name ?? '—' }}</dd>
             <dt>IP</dt><dd>{{ selected.visitor.ip_address ?? '—' }}</dd>
@@ -231,12 +307,14 @@ onBeforeUnmount(disconnectEcho)
           <div v-for="m in timeline" :key="m.id ?? m.client_message_id" class="bubble-wrap" :class="m.sender_type">
             <small v-if="m.sender_type === 'operator' && m.id" class="sender" :class="{ removed: m.sender?.removed }">{{ senderLabel(m) }}</small>
             <div class="bubble" :class="[m.sender_type, { pending: m.status === 'sending', failed: m.status === 'failed' }]" dir="auto">{{ m.body }}</div>
+            <small v-if="m.id && m.id === seenMessageId" class="seen">Seen</small>
             <small v-if="m.status === 'failed'" class="failed-note">Not sent · <button type="button" class="link" @click="retry(m)">Retry</button></small>
           </div>
         </div>
+        <p v-if="isClosed" class="closed-note">This conversation is closed. Reopen it to reply; if the visitor writes again, a new conversation starts.</p>
         <form class="composer" @submit.prevent="submit">
-          <input v-model="draft" placeholder="Write a reply…" autocomplete="off" dir="auto" />
-          <button type="submit">Send</button>
+          <input v-model="draft" placeholder="Write a reply…" autocomplete="off" dir="auto" :disabled="isClosed" />
+          <button type="submit" :disabled="isClosed">Send</button>
         </form>
       </template>
       <p v-if="error" class="error">{{ error }}</p>
@@ -267,6 +345,16 @@ onBeforeUnmount(disconnectEcho)
 .bubble-wrap .bubble { max-width: 100%; align-self: auto; }
 .bubble { max-width: 70%; padding: 8px 12px; border-radius: 12px; background: #f1f1f1; align-self: flex-start; white-space: pre-wrap; overflow-wrap: anywhere; }
 .bubble.operator { background: #4f46e5; color: #fff; align-self: flex-end; }
+.inbox-tabs { display: flex; gap: 4px; margin-bottom: 8px; }
+.inbox-tabs button { padding: 4px 12px; border: 1px solid #ddd; border-radius: 14px; background: #fff; cursor: pointer; }
+.inbox-tabs button.on { background: #4f46e5; border-color: #4f46e5; color: #fff; }
+.unread { min-width: 18px; padding: 0 6px; border-radius: 9px; background: #dc2626; color: #fff; font-size: 11px; font-weight: 600; text-align: center; }
+.status { padding: 1px 8px; border-radius: 10px; font-size: 11px; background: #dcfce7; color: #166534; }
+.status.pending { background: #fef9c3; color: #854d0e; }
+.status.closed { background: #e5e7eb; color: #374151; }
+.state-btn { margin-left: 12px; padding: 3px 10px; cursor: pointer; }
+.seen { color: #6b7280; font-size: 11px; }
+.closed-note { margin: 8px 0 0; color: #6b7280; font-size: 13px; }
 .earlier { align-self: center; padding: 4px 10px; }
 .bubble.pending { opacity: 0.6; }
 .bubble.operator.failed { background: #b00020; }

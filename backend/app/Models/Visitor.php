@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\ConversationStatus;
 use App\Tenancy\BelongsToWorkspace;
 use Database\Factories\VisitorFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -100,5 +101,11 @@ class Visitor extends Authenticatable
     public function conversations(): HasMany
     {
         return $this->hasMany(Conversation::class);
+    }
+
+    /** The visitor's one non-closed (open or pending) conversation, if any. */
+    public function activeConversation(): ?Conversation
+    {
+        return $this->conversations()->whereIn('status', ConversationStatus::active())->latest('id')->first();
     }
 }

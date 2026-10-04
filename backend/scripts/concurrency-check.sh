@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Real-concurrency check for message numbering and idempotency.
+# Real-concurrency check for message numbering, idempotency and the conversation lifecycle.
 #
 # PHPUnit runs on SQLite inside one process, where row locks never contend, so it cannot show that two
 # requests arriving at the same moment get distinct, gap-free `seq` numbers or that a retry racing the
@@ -104,6 +104,48 @@ statuses=$(seq 1 40 | xargs -P 30 -I{} bash -c 'post_o '"$CID2"' "same-op" '"$SA
 check "one created, the rest are replays" "$statuses" "200 x39  201 x1  "
 check "stored once" "$(sql "select count(*) v from messages where client_message_id='$SAME2'")" "1"
 check "no number was wasted on the replays" "$(sql "select group_concat(seq order by seq) v from messages where conversation_id='$CID2'")" "1,2"
+
+op_post() { curl -s -o /dev/null -w "%{http_code}\n" -X POST "$API/panel/conversations/$1/$2" -H "Accept: application/json" -H "Content-Type: application/json" -H "Authorization: Bearer $OP" -d '{}'; }
+export -f op_post
+
+# The rate limiters share the cache: reset their counters so earlier scenarios do not trip them.
+redis-cli flushall >/dev/null 2>&1
+echo "E. a closed conversation: 15 visitor messages and 10 reopen requests at once (the visitor may never end up with two active conversations)"
+V3=$(visitor_token)
+post_v "$V3" "before close" "$(newid)" >/dev/null
+OLD=$(sql "select c.id v from conversations c join messages m on m.conversation_id=c.id where m.body='before close'")
+op_post "$OLD" close >/dev/null
+( seq 1 15 | xargs -P 15 -I{} bash -c 'post_v '"$V3"' "after-{}" $(newid)' > /tmp/conc-e-vis.$$ ) &
+EV=$!
+( seq 1 10 | xargs -P 10 -I{} bash -c 'op_post '"$OLD"' reopen' > /tmp/conc-e-op.$$ ) &
+EO=$!
+wait "$EV" "$EO"
+check "every visitor message accepted" "$(counts < /tmp/conc-e-vis.$$)" "201 x15  "
+check "reopen answered 200 or 409, never an error" "$(grep -vcE '^(200|409)$' /tmp/conc-e-op.$$)" "0"
+rm -f /tmp/conc-e-vis.$$ /tmp/conc-e-op.$$
+VID=$(sql "select visitor_id v from conversations where id='$OLD'")
+check "at most one non-closed conversation for the visitor" "$(sql "select count(*) v from conversations where visitor_id=$VID and status<>'closed'")" "1"
+check "all 16 messages stored" "$(sql "select count(*) v from messages where visitor_id=$VID")" "16"
+check "numbers gap-free in every conversation" "$(sql "select count(*) v from conversations c where c.last_seq <> (select count(*) from messages m where m.conversation_id=c.id) or c.last_seq <> (select coalesce(max(seq),0) from messages m where m.conversation_id=c.id)")" "0"
+
+redis-cli flushall >/dev/null 2>&1
+echo "F. 30 operator replies racing 5 close requests on one conversation"
+V4=$(visitor_token); post_v "$V4" "open it" "$(newid)" >/dev/null
+CID4=$(sql "select c.id v from conversations c join messages m on m.conversation_id=c.id where m.body='open it'")
+( seq 1 30 | xargs -P 30 -I{} bash -c 'post_o '"$CID4"' "r-{}" $(newid)' > /tmp/conc-f-rep.$$ ) &
+FR=$!
+( sleep 0.12; seq 1 5 | xargs -P 5 -I{} bash -c 'op_post '"$CID4"' close' > /tmp/conc-f-close.$$ ) &
+FC=$!
+wait "$FR" "$FC"
+check "replies are accepted (201) or refused because closed (409), never an error" "$(grep -vcE '^(201|409)$' /tmp/conc-f-rep.$$)" "0"
+check "closing always succeeds" "$(counts < /tmp/conc-f-close.$$)" "200 x5  "
+accepted=$(grep -c '^201$' /tmp/conc-f-rep.$$)
+echo "   (replies accepted before the close: $accepted of 30)"
+check "the close landed in the middle of the replies (so this was a real race)" "$([ "$accepted" -gt 0 ] && [ "$accepted" -lt 30 ] && echo yes || echo no)" "yes"
+rm -f /tmp/conc-f-rep.$$ /tmp/conc-f-close.$$
+check "exactly the accepted replies were stored" "$(sql "select count(*) v from messages where conversation_id='$CID4' and sender_type='operator'")" "$accepted"
+check "the conversation ends closed" "$(sql "select status v from conversations where id='$CID4'")" "closed"
+check "numbers gap-free" "$(sql "select concat(last_seq,'/',(select count(*) from messages where conversation_id='$CID4'),'/',(select max(seq) from messages where conversation_id='$CID4')) v from conversations where id='$CID4'")" "$((accepted + 1))/$((accepted + 1))/$((accepted + 1))"
 
 echo
 if [ "$FAILURES" -eq 0 ]; then echo "All concurrency checks passed."; else echo "$FAILURES check(s) FAILED."; exit 1; fi

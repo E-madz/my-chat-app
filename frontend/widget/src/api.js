@@ -91,6 +91,8 @@ export function createClient({ apiUrl, siteKey }) {
     // The same client_message_id on every retry makes the send idempotent on the server.
     postMessage: async (token, body, clientMessageId) =>
       (await request('POST', '/widget/messages', { token, body: { body, client_message_id: clientMessageId } })).data,
+    /** The visitor has seen the team's messages up to `seq`. */
+    markRead: async (token, seq) => (await request('POST', '/widget/read', { token, body: { seq } })).data,
     updateProfile: async (token, profile) => (await request('PATCH', '/widget/visitor', { token, body: profile })).data,
   }
 }

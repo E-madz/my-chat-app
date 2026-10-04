@@ -21,6 +21,7 @@ use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
  * - Order: while the conversation row is locked, the message gets the next `seq` of its
  *   conversation (1, 2, 3 ... no gaps). That lock makes numbering safe when two people write at the
  *   same moment.
+ * - Status: a message also moves the conversation along (see ConversationStatus), in the same transaction.
  * - Exactly once: the sender picks a `client_message_id` and repeats it when retrying. A repeat of a
  *   message that was stored returns the original and does nothing else (no second row, no second
  *   broadcast). Reusing the id for different content is a conflict. The unique indexes on
@@ -45,8 +46,11 @@ class SendMessage
                 return $this->replay($message, $body, null);
             }
 
+            // At most one non-closed conversation per visitor (a database rule too, see the
+            // conversations.active_visitor_id unique index). A closed one is never reused: the
+            // visitor starts a new conversation.
             $conversation = $visitor->conversations()
-                ->where('status', ConversationStatus::Open)
+                ->whereIn('status', ConversationStatus::active())
                 ->latest('id')
                 ->first()
                 ?? Conversation::create([
@@ -78,6 +82,10 @@ class SendMessage
 
             if ($message = $existing()) {
                 return $this->replay($message, $body, $locked->id);
+            }
+
+            if (! $locked->status->isActive()) {
+                throw new ConflictHttpException('This conversation is closed. Reopen it to reply.');
             }
 
             return new SentMessage($this->store($locked, [
@@ -135,7 +143,13 @@ class SendMessage
             'body' => $body,
         ]);
 
-        $locked->forceFill(['last_seq' => $seq, 'last_message_at' => $message->created_at])->save();
+        // The state machine moves with the message: an operator's reply hands the ball to the visitor
+        // (open -> pending), the visitor's next message takes it back (pending -> open).
+        $locked->forceFill([
+            'last_seq' => $seq,
+            'last_message_at' => $message->created_at,
+            'status' => $locked->status->afterMessageFrom($message->sender_type),
+        ])->save();
 
         // Two audiences, two payloads: operators see who wrote it, the visitor never does.
         MessageSent::dispatch($message);

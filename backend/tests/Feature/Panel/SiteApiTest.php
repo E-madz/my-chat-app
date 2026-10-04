@@ -93,7 +93,9 @@ class SiteApiTest extends TestCase
         $busy = $this->site(['name' => 'Busy']);
         $quiet = $this->site(['name' => 'Quiet']);
         $visitor = Visitor::factory()->create(['site_id' => $busy->id]);
-        Conversation::factory()->count(2)->create(['visitor_id' => $visitor->id]);
+        // A visitor has at most one non-closed conversation, so the second one is closed.
+        Conversation::factory()->create(['visitor_id' => $visitor->id]);
+        Conversation::factory()->create(['visitor_id' => $visitor->id, 'status' => 'closed']);
         $foreign = Site::factory()->create(['name' => 'Foreign']);
 
         $response = $this->getJson('/api/v1/panel/sites', $headers)->assertOk();

@@ -17,6 +17,9 @@ const open = ref(false)
 const messages = ref([]) // confirmed by the server, ordered by seq
 const outbox = ref([]) // sent from here, not yet confirmed: { client_message_id, body, status: 'sending' | 'failed' }
 const hasMoreBefore = ref(false)
+const conversationStatus = ref(null) // 'open' | 'pending' | 'closed' | null (no conversation yet)
+const teamReadSeq = ref(0) // the team has read our messages up to here ("Seen")
+const readSeq = ref(0) // we have read the team's messages up to here
 const loadingEarlier = ref(false)
 const draft = ref('')
 const notice = ref('')
@@ -31,6 +34,13 @@ let echo = null
 let conversationId = null
 
 // Confirmed messages, then the ones still on their way.
+// Operator messages that arrived while the window was closed or hidden.
+const unreadCount = computed(() => messages.value.filter((m) => m.sender_type === 'operator' && m.seq > readSeq.value).length)
+// The newest of our own messages the team has seen.
+const seenMessageId = computed(() => {
+  const seen = messages.value.filter((m) => m.sender_type === 'visitor' && m.seq <= teamReadSeq.value)
+  return seen.length ? seen[seen.length - 1].id : null
+})
 const timeline = computed(() => [...messages.value, ...outbox.value])
 const askForProfile = computed(() => open.value && !profileDismissed.value && !profile.value.name && !profile.value.email)
 
@@ -66,6 +76,8 @@ function addMessage(message) {
     // The old conversation was closed and the visitor's next message started a new one.
     messages.value = []
     hasMoreBefore.value = false
+    teamReadSeq.value = 0
+    readSeq.value = 0
   }
   conversationId = message.conversation_id
   if (message.client_message_id) outbox.value = outbox.value.filter((o) => o.client_message_id !== message.client_message_id)
@@ -76,7 +88,27 @@ function addMessage(message) {
 }
 
 /** A message pushed over the socket. It may be older than the loaded window, or reveal that we missed some. */
-async function onLive(message) {
+function applyState(state) {
+  if (!state || (conversationId && state.id !== conversationId)) return
+  conversationStatus.value = state.status
+  teamReadSeq.value = Math.max(teamReadSeq.value, state.team_read_seq)
+}
+
+/** Tell the server what the visitor has seen, but only while the window is open and the page is visible. */
+async function markRead() {
+  if (!open.value || document.visibilityState !== 'visible' || !session) return
+  const newest = messages.value.reduce((max, m) => (m.sender_type === 'operator' ? Math.max(max, m.seq) : max), 0)
+  if (newest <= readSeq.value) return
+  readSeq.value = newest
+  try {
+    await client.markRead(session.token, newest)
+  } catch (error) {
+    readSeq.value = Math.min(readSeq.value, newest - 1) // try again with the next message
+    console.warn('[chat-widget] could not report what was read', error)
+  }
+}
+
+async function onLive(message, state) {
   const first = messages.value[0]
   const last = lastConfirmedSeq()
   if (conversationId === message.conversation_id && hasMoreBefore.value && first && message.seq < first.seq) {
@@ -87,7 +119,10 @@ async function onLive(message) {
   } else {
     addMessage(message)
   }
+  // After addMessage: a message that starts a new conversation resets the old state first.
+  applyState(state)
   await scrollToEnd()
+  await markRead()
 }
 
 /** After a reconnect, fetch whatever was broadcast while the socket was down. */
@@ -100,7 +135,14 @@ async function recoverGap() {
       batch.forEach(addMessage)
       more = meta.has_more_after && batch.length > 0
     }
+    // A close, or a "Seen", may also have been missed while offline.
+    const fresh = await client.fetchConversation(session.token)
+    if (fresh.conversation_id === conversationId) {
+      conversationStatus.value = fresh.status
+      teamReadSeq.value = Math.max(teamReadSeq.value, fresh.team_read_seq)
+    }
     await scrollToEnd()
+    await markRead()
   } catch (error) {
     console.warn('[chat-widget] could not catch up after reconnecting', error)
   }
@@ -158,11 +200,15 @@ async function connect() {
   messages.value = conversation.messages
   hasMoreBefore.value = conversation.has_more_before
   conversationId = conversation.conversation_id
+  conversationStatus.value = conversation.status
+  teamReadSeq.value = conversation.team_read_seq
+  readSeq.value = conversation.visitor_read_seq
   profile.value = conversation.visitor
 
   echo = createEcho({ token: session.token, realtime: conversation.realtime, authEndpoint: client.authEndpoint })
   // The leading dot opts out of Echo's namespace prefix: the event is named by broadcastAs().
-  echo.private(`visitor.${session.visitorId}`).listen('.message.sent', ({ message }) => onLive(message))
+  echo.private(`visitor.${session.visitorId}`).listen('.message.sent', ({ message, conversation }) => onLive(message, conversation))
+    .listen('.conversation.updated', ({ conversation }) => applyState(conversation))
   // Messages broadcast while the socket was down are lost to it: re-fetch them on every reconnect.
   let wasConnected = false
   echo.connector.pusher.connection.bind('state_change', ({ current }) => {
@@ -179,7 +225,10 @@ async function deliver(entry) {
   notice.value = ''
   try {
     // The same client_message_id on a retry: if the first attempt did arrive, the server returns that message.
-    addMessage(await client.postMessage(session.token, entry.body, entry.client_message_id))
+    const message = await client.postMessage(session.token, entry.body, entry.client_message_id)
+    addMessage(message)
+    // Writing always leaves the conversation open (a closed one was replaced by a new one).
+    conversationStatus.value = 'open'
   } catch (error) {
     if (error instanceof ForbiddenError) return onFatal(error)
     if (error instanceof ValidationError) {
@@ -207,6 +256,11 @@ async function submit() {
 
 function retry(entry) {
   if (entry.status === 'failed') deliver(entry)
+}
+
+function toggle() {
+  open.value = !open.value
+  if (open.value) scrollToEnd().then(markRead)
 }
 
 async function saveProfile() {
@@ -237,7 +291,11 @@ onMounted(async () => {
   }
 })
 
-onBeforeUnmount(() => echo?.disconnect())
+document.addEventListener('visibilitychange', markRead)
+onBeforeUnmount(() => {
+  document.removeEventListener('visibilitychange', markRead)
+  echo?.disconnect()
+})
 </script>
 
 <template>
@@ -263,10 +321,12 @@ onBeforeUnmount(() => echo?.disconnect())
         </button>
         <template v-for="m in timeline" :key="m.id ?? m.client_message_id">
           <div class="cw-bubble" :class="[m.sender_type, { pending: m.status === 'sending', failed: m.status === 'failed' }]" dir="auto">{{ m.body }}</div>
+          <div v-if="m.id && m.id === seenMessageId" class="cw-seen">Seen</div>
           <div v-if="m.status === 'failed'" class="cw-failed">
             Not sent · <button type="button" class="cw-link" @click="retry(m)">Retry</button>
           </div>
         </template>
+        <p v-if="conversationStatus === 'closed'" class="cw-closed">This conversation was closed by our team. Send a message to start a new one.</p>
       </div>
 
       <p v-if="notice" class="cw-error cw-notice" role="alert">{{ notice }}</p>
@@ -277,7 +337,9 @@ onBeforeUnmount(() => echo?.disconnect())
       </form>
     </section>
 
-    <button class="cw-toggle" type="button" :aria-expanded="open" @click="open = !open">{{ open ? '×' : 'Chat' }}</button>
+    <button class="cw-toggle" type="button" :aria-expanded="open" @click="toggle">
+      {{ open ? '×' : 'Chat' }}<span v-if="!open && unreadCount" class="cw-badge">{{ unreadCount }}</span>
+    </button>
   </div>
 </template>
 
@@ -298,6 +360,9 @@ onBeforeUnmount(() => echo?.disconnect())
 .cw-bubble.pending { opacity: 0.6; }
 .cw-failed { align-self: flex-end; font-size: 12px; color: #b00020; }
 .cw-failed button { padding: 0; }
+.cw-seen { align-self: flex-end; font-size: 11px; color: #6b7280; }
+.cw-closed { margin: 4px 0 0; padding: 8px; border-radius: 8px; background: #f3f4f6; color: #4b5563; font-size: 13px; text-align: center; }
+.cw-badge { margin-left: 8px; padding: 0 7px; border-radius: 10px; background: #dc2626; color: #fff; font-size: 12px; }
 .cw-earlier { align-self: center; }
 .cw-bubble.visitor { background: #4f46e5; color: #fff; align-self: flex-end; }
 .cw-bubble.visitor.failed { background: #b00020; }
