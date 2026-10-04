@@ -5,6 +5,7 @@ namespace Tests\Feature\Widget;
 use App\Enums\ConversationStatus;
 use App\Enums\SenderType;
 use App\Events\MessageSent;
+use App\Events\MessageSentToVisitor;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\Site;
@@ -19,7 +20,7 @@ class MessageTest extends TestCase
 
     public function test_the_first_message_starts_a_conversation_and_is_broadcast(): void
     {
-        Event::fake([MessageSent::class]);
+        Event::fake([MessageSent::class, MessageSentToVisitor::class]);
         [$visitor, $headers] = $this->visitorWithHeaders();
 
         $response = $this->postJson('/api/v1/widget/messages', ['body' => 'Hello'], $headers);
@@ -41,11 +42,12 @@ class MessageTest extends TestCase
         $this->assertNull($message->workspace_member_id);
 
         Event::assertDispatched(MessageSent::class, fn (MessageSent $e) => $e->message->is($message));
+        Event::assertDispatched(MessageSentToVisitor::class, fn (MessageSentToVisitor $e) => $e->message->is($message));
     }
 
     public function test_later_messages_reuse_the_open_conversation(): void
     {
-        Event::fake([MessageSent::class]);
+        Event::fake([MessageSent::class, MessageSentToVisitor::class]);
         [, $headers] = $this->visitorWithHeaders();
 
         $this->postJson('/api/v1/widget/messages', ['body' => 'One'], $headers)->assertCreated();
@@ -57,7 +59,7 @@ class MessageTest extends TestCase
 
     public function test_a_closed_conversation_is_not_reused(): void
     {
-        Event::fake([MessageSent::class]);
+        Event::fake([MessageSent::class, MessageSentToVisitor::class]);
         [$visitor, $headers] = $this->visitorWithHeaders();
         Conversation::factory()->create(['visitor_id' => $visitor->id, 'status' => ConversationStatus::Closed]);
 
@@ -96,7 +98,7 @@ class MessageTest extends TestCase
 
     public function test_it_resumes_the_conversation_after_a_reload(): void
     {
-        Event::fake([MessageSent::class]);
+        Event::fake([MessageSent::class, MessageSentToVisitor::class]);
         [, $headers] = $this->visitorWithHeaders();
 
         $this->getJson('/api/v1/widget/conversation', $headers)
@@ -115,7 +117,7 @@ class MessageTest extends TestCase
 
     public function test_a_visitor_only_sees_their_own_conversation(): void
     {
-        Event::fake([MessageSent::class]);
+        Event::fake([MessageSent::class, MessageSentToVisitor::class]);
         $site = Site::factory()->create();
         [, $alice] = $this->visitorWithHeaders($site);
         [, $bob] = $this->visitorWithHeaders($site);

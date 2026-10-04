@@ -4,7 +4,7 @@ namespace App\Http\Controllers\Widget;
 
 use App\Enums\ConversationStatus;
 use App\Http\Controllers\Controller;
-use App\Http\Resources\MessageResource;
+use App\Http\Resources\VisitorMessageResource;
 use App\Http\Resources\VisitorProfileResource;
 use App\Models\Message;
 use App\Models\Visitor;
@@ -33,7 +33,7 @@ class ConversationController extends Controller
 
         return response()->json(['data' => [
             'conversation_id' => $conversation?->id,
-            'messages' => MessageResource::collection($messages)->resolve(),
+            'messages' => VisitorMessageResource::collection($messages)->resolve(),
             'visitor' => VisitorProfileResource::make($visitor)->resolve(),
             'realtime' => config('chat.realtime'),
         ]]);

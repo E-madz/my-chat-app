@@ -5,6 +5,7 @@ namespace App\Actions;
 use App\Enums\ConversationStatus;
 use App\Enums\SenderType;
 use App\Events\MessageSent;
+use App\Events\MessageSentToVisitor;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\Visitor;
@@ -64,7 +65,9 @@ class SendMessage
 
         $conversation->update(['last_message_at' => $message->created_at]);
 
+        // Two audiences, two payloads: operators see who wrote it, the visitor never does.
         MessageSent::dispatch($message);
+        MessageSentToVisitor::dispatch($message);
 
         return $message;
     }

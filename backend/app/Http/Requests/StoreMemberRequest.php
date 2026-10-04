@@ -30,8 +30,9 @@ class StoreMemberRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:50'],
-            // Email is the login, so it is unique across all workspaces.
-            'email' => ['required', 'string', 'email', 'max:255', Rule::unique('workspace_members', 'email')],
+            // Email is the login, so it is unique across all workspaces among ACTIVE members: the
+            // address of a removed member can be used again (the database enforces the same rule).
+            'email' => ['required', 'string', 'email', 'max:255', Rule::unique('workspace_members', 'email')->whereNull('deleted_at')],
             'role' => ['required', Rule::enum(WorkspaceRole::class)->only(WorkspaceRole::assignable())],
             // The creator chooses an initial password and hands it over (email invitations come later).
             'password' => ['required', 'string', 'max:255', Password::min(config('chat.password_min_length'))],

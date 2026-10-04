@@ -43,6 +43,7 @@ class Message extends Model
     /** @return BelongsTo<WorkspaceMember, $this> */
     public function workspaceMember(): BelongsTo
     {
-        return $this->belongsTo(WorkspaceMember::class);
+        // Removed members are soft-deleted; the message must still say who wrote it.
+        return $this->belongsTo(WorkspaceMember::class)->withTrashed();
     }
 }

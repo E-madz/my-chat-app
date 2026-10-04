@@ -17,7 +17,7 @@ class ConversationController extends Controller
         $member = $request->user('panel');
 
         $conversations = Conversation::where('workspace_id', $member->workspace_id)
-            ->with(['visitor', 'latestMessage'])
+            ->with(['visitor', 'site', 'latestMessage.workspaceMember'])
             ->orderByDesc('last_message_at')
             ->orderByDesc('id')
             ->paginate(30);

@@ -22,6 +22,7 @@ class MessageController extends Controller
         Gate::authorize('view', $conversation);
 
         $messages = Message::where('conversation_id', $conversation->id)
+            ->with('workspaceMember')
             ->latest('id')
             ->limit(50)
             ->get()

@@ -12,10 +12,10 @@ use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
 
 /**
- * Broadcast to both sides of a conversation: the workspace's operator panel and the
- * visitor's widget. ShouldDispatchAfterCommit holds the event until the surrounding
- * transaction commits, so listeners can never see a message that was rolled back
- * (or fetch one that is not yet visible).
+ * A new message, for the workspace's operators: broadcast on the workspace channel with the operator
+ * view of the message (including who wrote it). The visitor gets MessageSentToVisitor, whose payload
+ * has no operator identities. ShouldDispatchAfterCommit holds the event until the surrounding
+ * transaction commits, so listeners can never see a message that was rolled back.
  */
 class MessageSent implements ShouldBroadcast, ShouldDispatchAfterCommit
 {
@@ -26,10 +26,7 @@ class MessageSent implements ShouldBroadcast, ShouldDispatchAfterCommit
     /** @return array<int, Channel> */
     public function broadcastOn(): array
     {
-        return [
-            new PrivateChannel("workspace.{$this->message->workspace_id}"),
-            new PrivateChannel("visitor.{$this->message->conversation->visitor_id}"),
-        ];
+        return [new PrivateChannel("workspace.{$this->message->workspace_id}")];
     }
 
     public function broadcastAs(): string

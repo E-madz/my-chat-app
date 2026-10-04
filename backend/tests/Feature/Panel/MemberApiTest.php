@@ -364,8 +364,10 @@ class MemberApiTest extends TestCase
         $this->getJson('/api/v1/auth/me', $leaverSession)->assertUnauthorized();
         $this->postJson('/api/v1/auth/login', ['email' => 'leaver@example.com', 'password' => 'leaver password 1'])->assertUnprocessable();
         $this->assertSame(0, PersonalAccessToken::where('tokenable_id', $leaver->id)->count());
+
+        // Their words stay, and so does the record of who wrote them (see MemberSoftDeleteTest).
         $this->assertSame('Written before leaving', $message->fresh()->body);
-        $this->assertNull($message->fresh()->workspace_member_id);
+        $this->assertSame($leaver->id, $message->fresh()->workspace_member_id);
     }
 
     // ---- other workspaces ----------------------------------------------------------------------

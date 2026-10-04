@@ -4,6 +4,7 @@ namespace Tests\Feature\Panel;
 
 use App\Enums\SenderType;
 use App\Events\MessageSent;
+use App\Events\MessageSentToVisitor;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\WorkspaceMember;
@@ -39,7 +40,7 @@ class MessageTest extends TestCase
 
     public function test_an_operator_reply_is_stored_and_broadcast(): void
     {
-        Event::fake([MessageSent::class]);
+        Event::fake([MessageSent::class, MessageSentToVisitor::class]);
         $member = WorkspaceMember::factory()->create();
         $conversation = Conversation::factory()->create(['workspace_id' => $member->workspace_id, 'last_message_at' => now()->subDay()]);
 
@@ -56,11 +57,12 @@ class MessageTest extends TestCase
         $this->assertTrue($conversation->fresh()->last_message_at->isToday());
 
         Event::assertDispatched(MessageSent::class, fn (MessageSent $e) => $e->message->is($message));
+        Event::assertDispatched(MessageSentToVisitor::class, fn (MessageSentToVisitor $e) => $e->message->is($message));
     }
 
     public function test_another_workspaces_conversation_is_not_found(): void
     {
-        Event::fake([MessageSent::class]);
+        Event::fake([MessageSent::class, MessageSentToVisitor::class]);
         $member = WorkspaceMember::factory()->create();
         $foreign = Conversation::factory()->create();
         $headers = $this->panelHeaders($member);
