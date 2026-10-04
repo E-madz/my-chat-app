@@ -108,7 +108,7 @@ onBeforeUnmount(() => {
         @click="select(c.id)"
       >
         <strong>{{ visitorName(c.visitor) }}</strong>
-        <span class="muted">{{ c.latest_message?.body }}</span>
+        <span class="muted" dir="auto">{{ c.latest_message?.body }}</span>
       </button>
     </aside>
 
@@ -126,10 +126,10 @@ onBeforeUnmount(() => {
           </dl>
         </header>
         <div ref="messagesEl" class="messages">
-          <div v-for="m in messages" :key="m.id" class="bubble" :class="m.sender_type">{{ m.body }}</div>
+          <div v-for="m in messages" :key="m.id" class="bubble" :class="m.sender_type" dir="auto">{{ m.body }}</div>
         </div>
         <form class="composer" @submit.prevent="submit">
-          <input v-model="draft" placeholder="Write a reply…" autocomplete="off" />
+          <input v-model="draft" placeholder="Write a reply…" autocomplete="off" dir="auto" />
           <button type="submit">Send</button>
         </form>
       </template>
@@ -153,7 +153,7 @@ body { margin: 0; font-family: system-ui, sans-serif; }
 .visitor dd { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat { display: flex; flex-direction: column; padding: 12px; min-height: 0; }
 .messages { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
-.bubble { max-width: 70%; padding: 8px 12px; border-radius: 12px; background: #f1f1f1; align-self: flex-start; white-space: pre-wrap; }
+.bubble { max-width: 70%; padding: 8px 12px; border-radius: 12px; background: #f1f1f1; align-self: flex-start; white-space: pre-wrap; overflow-wrap: anywhere; }
 .bubble.operator { background: #4f46e5; color: #fff; align-self: flex-end; }
 .composer { display: flex; gap: 8px; padding-top: 12px; }
 .composer input { flex: 1; padding: 10px; border: 1px solid #ccc; border-radius: 6px; }
