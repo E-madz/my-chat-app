@@ -12,12 +12,14 @@ use App\Models\WorkspaceMember;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\Gate;
 
 class MessageController extends Controller
 {
     public function index(Request $request, string $conversation): AnonymousResourceCollection
     {
         $conversation = $this->findForMember($request, $conversation);
+        Gate::authorize('view', $conversation);
 
         $messages = Message::where('conversation_id', $conversation->id)
             ->latest('id')
@@ -32,6 +34,7 @@ class MessageController extends Controller
     public function store(SendMessageRequest $request, SendMessage $sendMessage, string $conversation): JsonResponse
     {
         $conversation = $this->findForMember($request, $conversation);
+        Gate::authorize('reply', $conversation);
 
         $message = $sendMessage->fromMember($request->user('panel'), $conversation, $request->validated('body'));
 
@@ -39,8 +42,10 @@ class MessageController extends Controller
     }
 
     /**
-     * Tenant isolation: the lookup is constrained to the member's workspace, so another
-     * workspace's conversation is indistinguishable from a missing one (404, not 403).
+     * Tenant isolation, belt and braces: the global WorkspaceScope already confines this query, and
+     * the explicit constraint keeps it correct even if the scope is ever lifted. Another workspace's
+     * conversation is indistinguishable from a missing one (404, not 403); the policy then decides
+     * what a member of the right workspace may do.
      */
     private function findForMember(Request $request, string $id): Conversation
     {

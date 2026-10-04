@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\OriginPolicy;
+use App\Tenancy\BelongsToWorkspace;
 use Database\Factories\SiteFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -13,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class Site extends Model
 {
     /** @use HasFactory<SiteFactory> */
-    use HasFactory;
+    use BelongsToWorkspace, HasFactory;
 
     /** @return array<string, string> */
     protected function casts(): array

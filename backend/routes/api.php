@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Auth;
 use App\Http\Controllers\Panel;
 use App\Http\Controllers\Widget;
 use Illuminate\Support\Facades\Route;
@@ -8,6 +9,9 @@ use Illuminate\Support\Facades\Route;
 //
 // Widget middleware order matters: identify the visitor (401), check the origin against
 // the visitor's site (403), record activity, then rate limit per route (429).
+//
+// Every authenticated operator route carries `panel.workspace`, which confines the request to the
+// member's workspace. tests/Feature/Tenancy/RouteGuardTest fails if one is missing.
 
 Route::prefix('widget')->group(function () {
     Route::post('session', [Widget\SessionController::class, 'store'])
@@ -23,8 +27,17 @@ Route::prefix('widget')->group(function () {
     });
 });
 
-Route::prefix('panel')->middleware(['auth:panel', 'throttle:panel'])->group(function () {
-    Route::get('me', [Panel\MeController::class, 'show']);
+Route::prefix('auth')->group(function () {
+    Route::post('login', [Auth\LoginController::class, 'store'])->middleware('throttle:auth-login');
+
+    Route::middleware(['auth:panel', 'panel.workspace'])->group(function () {
+        Route::get('me', [Auth\MeController::class, 'show']);
+        Route::post('logout', [Auth\LogoutController::class, 'destroy']);
+        Route::put('password', [Auth\PasswordController::class, 'update'])->middleware('throttle:auth-password');
+    });
+});
+
+Route::prefix('panel')->middleware(['auth:panel', 'panel.workspace', 'throttle:panel'])->group(function () {
     Route::get('conversations', [Panel\ConversationController::class, 'index']);
     Route::get('conversations/{conversation}/messages', [Panel\MessageController::class, 'index']);
     Route::post('conversations/{conversation}/messages', [Panel\MessageController::class, 'store']);

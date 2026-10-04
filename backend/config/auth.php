@@ -24,17 +24,17 @@ return [
     | Authentication Guards
     |--------------------------------------------------------------------------
     |
-    | panel  - a workspace member (operator panel). Slice 0 uses a static dev
-    |          token; Sanctum replaces it in slice 2.
+    | panel  - a workspace member (operator panel), authenticated by a Sanctum
+    |          bearer token issued at login.
     | widget - an anonymous visitor identified by the token issued to the widget.
     |
-    | The drivers are registered in AppServiceProvider via Auth::viaRequest().
+    | The widget driver is registered in AppServiceProvider via Auth::viaRequest().
     |
     */
 
     'guards' => [
         'panel' => [
-            'driver' => 'panel-token',
+            'driver' => 'sanctum',
             'provider' => 'workspace_members',
         ],
         'widget' => [

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\ConversationStatus;
+use App\Tenancy\BelongsToWorkspace;
 use Database\Factories\ConversationFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
@@ -16,7 +17,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 class Conversation extends Model
 {
     /** @use HasFactory<ConversationFactory> */
-    use HasFactory, HasUlids;
+    use BelongsToWorkspace, HasFactory, HasUlids;
 
     /** @return array<string, string> */
     protected function casts(): array

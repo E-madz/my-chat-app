@@ -36,4 +36,14 @@ class SeederTest extends TestCase
         $this->assertDatabaseCount('workspace_members', 1);
         $this->assertTrue(Site::sole()->allowsOrigin('http://localhost:5174'));
     }
+
+    public function test_the_seeded_owner_can_log_in(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        $this->postJson('/api/v1/auth/login', [
+            'email' => DatabaseSeeder::DEMO_OWNER_EMAIL,
+            'password' => DatabaseSeeder::DEMO_OWNER_PASSWORD,
+        ])->assertOk()->assertJsonPath('data.member.role', 'owner');
+    }
 }

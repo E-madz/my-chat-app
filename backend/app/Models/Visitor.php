@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Tenancy\BelongsToWorkspace;
 use Database\Factories\VisitorFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -19,7 +20,7 @@ use Illuminate\Support\Str;
 class Visitor extends Authenticatable
 {
     /** @use HasFactory<VisitorFactory> */
-    use HasFactory;
+    use BelongsToWorkspace, HasFactory;
 
     /**
      * Create a visitor and return it with the raw token. Only the SHA-256 hash is persisted,

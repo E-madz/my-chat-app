@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\SenderType;
+use App\Tenancy\BelongsToWorkspace;
 use Database\Factories\MessageFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
@@ -14,7 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class Message extends Model
 {
     /** @use HasFactory<MessageFactory> */
-    use HasFactory, HasUlids;
+    use BelongsToWorkspace, HasFactory, HasUlids;
 
     // Messages are immutable for now: the table has no updated_at column.
     public const UPDATED_AT = null;

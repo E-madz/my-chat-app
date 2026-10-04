@@ -110,7 +110,7 @@ class RateLimitTest extends TestCase
         $headers = $this->panelHeaders($member);
 
         $this->getJson('/api/v1/panel/conversations', $headers)->assertOk();
-        $this->getJson('/api/v1/panel/me', $headers)->assertOk();
+        $this->getJson('/api/v1/panel/conversations', $headers)->assertOk();
         $this->getJson('/api/v1/panel/conversations', $headers)->assertStatus(429)->assertHeader('Retry-After');
     }
 

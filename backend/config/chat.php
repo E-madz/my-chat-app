@@ -4,17 +4,17 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Panel dev token (slice 0 only)
+    | Operator (panel) authentication
     |--------------------------------------------------------------------------
     |
-    | A static bearer token that authenticates the operator panel as the
-    | workspace member with the given email. An empty token disables the
-    | guard entirely (fail closed). Replaced by Sanctum in slice 2.
+    | Operators log in with email and password and receive a Sanctum bearer
+    | token that expires after this many days. The expiry is set on each token
+    | at login (sanctum.expiration stays null).
     |
     */
 
-    'panel_dev_token' => env('PANEL_DEV_TOKEN'),
-    'panel_dev_member_email' => env('PANEL_DEV_MEMBER_EMAIL', 'owner@example.com'),
+    'panel_token_ttl_days' => 7,
+    'password_min_length' => 10,
 
     'message_max_length' => 4000,
 
@@ -45,6 +45,11 @@ return [
         'widget_profile' => 10,
         'widget_read' => 60,
         'panel' => 120,
+        // Login attempts per email+IP, and in total per IP.
+        'auth_login_email_ip' => 5,
+        'auth_login_ip' => 20,
+        // Password changes (each attempt checks the current password).
+        'auth_password' => 5,
     ],
 
     /*

@@ -95,7 +95,6 @@ class ChannelAuthorizationTest extends TestCase
     public function test_anonymous_requests_are_rejected(): void
     {
         $member = WorkspaceMember::factory()->create();
-        config(['chat.panel_dev_token' => 'test-panel-token']);
 
         $this->authorizeChannel("workspace.{$member->workspace_id}")->assertForbidden();
         $this->authorizeChannel("workspace.{$member->workspace_id}", ['Authorization' => 'Bearer wrong'])->assertForbidden();

@@ -3,7 +3,7 @@
 namespace App\Providers;
 
 use App\Models\Visitor;
-use App\Models\WorkspaceMember;
+use App\Tenancy\CurrentWorkspace;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -15,7 +15,8 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        //
+        // Scoped: a fresh instance per request / job, so no tenant can leak into the next one.
+        $this->app->scoped(CurrentWorkspace::class);
     }
 
     public function boot(): void
@@ -26,21 +27,6 @@ class AppServiceProvider extends ServiceProvider
 
     private function configureGuards(): void
     {
-        Auth::viaRequest('panel-token', function (Request $request): ?WorkspaceMember {
-            $expected = config('chat.panel_dev_token');
-            $token = $request->bearerToken();
-
-            if (! is_string($expected) || $expected === '' || $token === null) {
-                return null;
-            }
-
-            if (! hash_equals($expected, $token)) {
-                return null;
-            }
-
-            return WorkspaceMember::where('email', config('chat.panel_dev_member_email'))->first();
-        });
-
         Auth::viaRequest('visitor-token', function (Request $request): ?Visitor {
             $token = $request->bearerToken();
 
@@ -61,6 +47,21 @@ class AppServiceProvider extends ServiceProvider
      */
     private function configureRateLimiting(): void
     {
+        // Brute force: attempts are counted per email+IP (a targeted guess) and per IP (spraying
+        // many emails). Both apply to every attempt, successful or not.
+        RateLimiter::for('auth-login', function (Request $request) {
+            $email = $request->input('email');
+
+            return [
+                Limit::perMinute(config('chat.rate_limits.auth_login_email_ip'))
+                    ->by('login:'.(is_string($email) ? Str::lower(Str::limit($email, 255, '')) : '').'|'.$request->ip()),
+                Limit::perMinute(config('chat.rate_limits.auth_login_ip'))->by('login-ip:'.$request->ip()),
+            ];
+        });
+
+        RateLimiter::for('auth-password', fn (Request $request) => Limit::perMinute(config('chat.rate_limits.auth_password'))
+            ->by('password:'.($request->user('panel')?->id ?? $request->ip())));
+
         RateLimiter::for('widget-session', function (Request $request) {
             $siteKey = $request->input('site_key');
 

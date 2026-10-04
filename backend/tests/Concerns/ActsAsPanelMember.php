@@ -7,17 +7,13 @@ use App\Models\WorkspaceMember;
 trait ActsAsPanelMember
 {
     /**
-     * Headers that authenticate a request as the given member through the panel dev-token guard.
+     * Headers that authenticate a request as the given member with a real Sanctum token,
+     * so tests exercise the same guard as production.
      *
      * @return array<string, string>
      */
     protected function panelHeaders(WorkspaceMember $member): array
     {
-        config([
-            'chat.panel_dev_token' => 'test-panel-token',
-            'chat.panel_dev_member_email' => $member->email,
-        ]);
-
-        return ['Authorization' => 'Bearer test-panel-token'];
+        return ['Authorization' => 'Bearer '.$member->createToken('test')->plainTextToken];
     }
 }

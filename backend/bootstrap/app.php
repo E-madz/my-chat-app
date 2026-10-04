@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\EnsureAllowedOrigin;
+use App\Http\Middleware\SetCurrentWorkspace;
 use App\Http\Middleware\TouchVisitor;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -24,6 +25,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'widget.origin' => EnsureAllowedOrigin::class,
             'widget.touch' => TouchVisitor::class,
+            'panel.workspace' => SetCurrentWorkspace::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

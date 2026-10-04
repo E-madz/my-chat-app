@@ -13,6 +13,11 @@ class DatabaseSeeder extends Seeder
     /** Public key embedded in the dev widget page; not a secret. */
     public const DEMO_SITE_KEY = 'demo-site-key-local';
 
+    /** Local development login. Never seed this in production. */
+    public const DEMO_OWNER_EMAIL = 'owner@example.com';
+
+    public const DEMO_OWNER_PASSWORD = 'password';
+
     /** The dev demo page served by `npm run demo` in frontend/widget (port 5174). */
     public const DEMO_ALLOWED_ORIGINS = ['http://localhost:5174', 'http://127.0.0.1:5174'];
 
@@ -34,11 +39,11 @@ class DatabaseSeeder extends Seeder
         );
 
         WorkspaceMember::firstOrCreate(
-            ['email' => config('chat.panel_dev_member_email')],
+            ['email' => self::DEMO_OWNER_EMAIL],
             [
                 'workspace_id' => $workspace->id,
                 'name' => 'Demo Owner',
-                'password' => 'password',
+                'password' => self::DEMO_OWNER_PASSWORD,
                 'role' => WorkspaceRole::Owner,
             ],
         );

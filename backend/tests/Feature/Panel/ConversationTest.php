@@ -21,15 +21,6 @@ class ConversationTest extends TestCase
         $this->getJson('/api/v1/panel/conversations', ['Authorization' => 'Bearer wrong'])->assertUnauthorized();
     }
 
-    public function test_it_fails_closed_when_no_dev_token_is_configured(): void
-    {
-        $member = WorkspaceMember::factory()->create();
-        config(['chat.panel_dev_token' => '', 'chat.panel_dev_member_email' => $member->email]);
-
-        $this->getJson('/api/v1/panel/conversations', ['Authorization' => 'Bearer '])->assertUnauthorized();
-        $this->getJson('/api/v1/panel/conversations', ['Authorization' => 'Bearer null'])->assertUnauthorized();
-    }
-
     public function test_it_lists_only_the_workspaces_conversations_newest_first(): void
     {
         $member = WorkspaceMember::factory()->create();

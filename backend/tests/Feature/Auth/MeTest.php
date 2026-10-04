@@ -1,6 +1,6 @@
 <?php
 
-namespace Tests\Feature\Panel;
+namespace Tests\Feature\Auth;
 
 use App\Enums\WorkspaceRole;
 use App\Models\WorkspaceMember;
@@ -14,18 +14,19 @@ class MeTest extends TestCase
 
     public function test_it_requires_authentication(): void
     {
-        $this->getJson('/api/v1/panel/me')->assertUnauthorized();
+        $this->getJson('/api/v1/auth/me')->assertUnauthorized();
     }
 
     public function test_it_returns_the_member_and_their_workspace(): void
     {
         $member = WorkspaceMember::factory()->create(['role' => WorkspaceRole::Admin]);
 
-        $this->getJson('/api/v1/panel/me', $this->panelHeaders($member))
+        $this->getJson('/api/v1/auth/me', $this->panelHeaders($member))
             ->assertOk()
             ->assertExactJson(['data' => [
                 'id' => $member->id,
                 'name' => $member->name,
+                'email' => $member->email,
                 'role' => 'admin',
                 'workspace_id' => $member->workspace_id,
             ]]);
