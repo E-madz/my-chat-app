@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Tenancy;
 
+use App\Enums\WorkspaceRole;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\Site;
@@ -36,7 +37,8 @@ class TenantIsolationSweepTest extends TestCase
 
         Event::fake();
 
-        $this->ours = WorkspaceMember::factory()->create();
+        // The most privileged role: if even an owner cannot reach another workspace, nobody can.
+        $this->ours = WorkspaceMember::factory()->create(['role' => WorkspaceRole::Owner]);
         $this->theirs = WorkspaceMember::factory()->create();
 
         $site = Site::factory()->create(['workspace_id' => $this->theirs->workspace_id]);

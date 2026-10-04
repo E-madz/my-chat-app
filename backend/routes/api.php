@@ -41,4 +41,14 @@ Route::prefix('panel')->middleware(['auth:panel', 'panel.workspace', 'throttle:p
     Route::get('conversations', [Panel\ConversationController::class, 'index']);
     Route::get('conversations/{conversation}/messages', [Panel\MessageController::class, 'index']);
     Route::post('conversations/{conversation}/messages', [Panel\MessageController::class, 'store']);
+
+    Route::get('members', [Panel\MemberController::class, 'index']);
+    Route::post('members', [Panel\MemberController::class, 'store']);
+    Route::patch('members/{member}', [Panel\MemberController::class, 'update']);
+    Route::delete('members/{member}', [Panel\MemberController::class, 'destroy']);
+
+    Route::get('sites', [Panel\SiteController::class, 'index']);
+    Route::post('sites', [Panel\SiteController::class, 'store']);
+    Route::patch('sites/{site}', [Panel\SiteController::class, 'update']);
+    Route::delete('sites/{site}', [Panel\SiteController::class, 'destroy']);
 });
