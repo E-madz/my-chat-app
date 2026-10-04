@@ -8,7 +8,7 @@
 | پنل اپراتور | Vue 3 + Vite | `frontend/panel/` |
 | ویجت بازدیدکننده | Vue 3 + Vite | `frontend/widget/` |
 
-توسعه به‌صورت **برش‌های عمودی** (vertical slice) انجام می‌شود. وضعیت فعلی: **برش ۱ (نصب ویجت و شناسایی بازدیدکننده)**. سند هر برش: [`docs/slice-0.md`](docs/slice-0.md)، [`docs/slice-1.md`](docs/slice-1.md).
+توسعه به‌صورت **برش‌های عمودی** (vertical slice) انجام می‌شود. وضعیت فعلی: **برش ۲الف (ورود اپراتور و ایزولاسیون workspace)**. سند هر برش: [`docs/slice-0.md`](docs/slice-0.md)، [`docs/slice-1.md`](docs/slice-1.md)، [`docs/slice-2a.md`](docs/slice-2a.md).
 
 ## راه‌اندازی (بدون Docker)
 
@@ -35,7 +35,20 @@ cd frontend/widget && npm install && npm run build && npm run demo              
 
 ویجت یک فایل واحد است (`frontend/widget/dist/widget.js`) و صفحه `:5174` یک «سایت مشتری» نمونه است که آن را با یک تگ `<script>` لود می‌کند. بعد از تغییر کد ویجت، `npm run build` (یا `npm run dev` برای بازسازی خودکار) را اجرا و صفحه را رفرش کنید.
 
-در صفحه ویجت (`:5174`) روی «Chat» بزنید و پیام بفرستید؛ همان لحظه در پنل (`:5173`) ظاهر می‌شود و می‌توانید جواب بدهید.
+### ورود به پنل
+پنل صفحه ورود دارد. `db:seed` یک مالک **فقط برای توسعه محلی** می‌سازد (روی سرور واقعی seed نکنید):
+
+| ایمیل | رمز |
+|---|---|
+| `owner@example.com` | `password` |
+
+برای ساخت workspace جدید با مالکش (رمز را تعاملی می‌پرسد، یا با `--password=...`):
+```sh
+cd backend && php artisan workspace:create "Acme Support" boss@acme.com --owner-name="Boss"
+```
+
+### امتحان چت
+وارد پنل (`:5173`) شوید، بعد در صفحه ویجت (`:5174`) روی «Chat» بزنید و پیام بفرستید؛ همان لحظه در پنل ظاهر می‌شود و می‌توانید جواب بدهید.
 
 ### نصب ویجت روی یک سایت
 ```html
@@ -48,6 +61,8 @@ cd frontend/widget && npm install && npm run build && npm run demo              
 cd backend && composer install && php artisan migrate && php artisan db:seed
 ```
 `db:seed` لازم است: سایت‌هایی که قبل از برش ۱ ساخته شده‌اند `allowed_origins` ندارند و تا ثبت origin بسته می‌مانند.
+
+`PANEL_DEV_TOKEN` و `VITE_PANEL_TOKEN` حذف شده‌اند؛ اگر در `.env` های محلی‌تان مانده‌اند بی‌اثرند و می‌توانید پاکشان کنید. توکن‌های منقضی را `sanctum:prune-expired` پاک می‌کند که روزانه زمان‌بندی شده است؛ در production اجرای `php artisan schedule:work` (یا cron) لازم است.
 
 ### تست و کیفیت کد
 ```sh
