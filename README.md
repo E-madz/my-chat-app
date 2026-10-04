@@ -8,7 +8,7 @@
 | پنل اپراتور | Vue 3 + Vite | `frontend/panel/` |
 | ویجت بازدیدکننده | Vue 3 + Vite | `frontend/widget/` |
 
-توسعه به‌صورت **برش‌های عمودی** (vertical slice) انجام می‌شود. وضعیت فعلی: **برش ۲ب (مدیریت تیم و سایت‌ها و نقش‌ها)**. سند هر برش: [`docs/slice-0.md`](docs/slice-0.md)، [`docs/slice-1.md`](docs/slice-1.md)، [`docs/slice-2a.md`](docs/slice-2a.md)، [`docs/slice-2b.md`](docs/slice-2b.md).
+توسعه به‌صورت **برش‌های عمودی** (vertical slice) انجام می‌شود. وضعیت فعلی: **برش ۲ب (مدیریت تیم و سایت‌ها و نقش‌ها)**. سند هر برش: [`docs/slice-0.md`](docs/slice-0.md)، [`docs/slice-1.md`](docs/slice-1.md)، [`docs/slice-2a.md`](docs/slice-2a.md)، [`docs/slice-2b.md`](docs/slice-2b.md)، [`docs/slice-2c.md`](docs/slice-2c.md).
 
 ## راه‌اندازی (بدون Docker)
 
