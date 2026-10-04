@@ -8,7 +8,7 @@
 | پنل اپراتور | Vue 3 + Vite | `frontend/panel/` |
 | ویجت بازدیدکننده | Vue 3 + Vite | `frontend/widget/` |
 
-توسعه به‌صورت **برش‌های عمودی** (vertical slice) انجام می‌شود. وضعیت فعلی: **برش ۲الف (ورود اپراتور و ایزولاسیون workspace)**. سند هر برش: [`docs/slice-0.md`](docs/slice-0.md)، [`docs/slice-1.md`](docs/slice-1.md)، [`docs/slice-2a.md`](docs/slice-2a.md).
+توسعه به‌صورت **برش‌های عمودی** (vertical slice) انجام می‌شود. وضعیت فعلی: **برش ۲ب (مدیریت تیم و سایت‌ها و نقش‌ها)**. سند هر برش: [`docs/slice-0.md`](docs/slice-0.md)، [`docs/slice-1.md`](docs/slice-1.md)، [`docs/slice-2a.md`](docs/slice-2a.md)، [`docs/slice-2b.md`](docs/slice-2b.md).
 
 ## راه‌اندازی (بدون Docker)
 
@@ -47,6 +47,9 @@ cd frontend/widget && npm install && npm run build && npm run demo              
 cd backend && php artisan workspace:create "Acme Support" boss@acme.com --owner-name="Boss"
 ```
 
+### مدیریت تیم و سایت‌ها
+پس از ورود، تب **Team** (همه نقش‌ها) و تب **Sites** (فقط owner و admin) را ببینید. در Sites هر سایت کلید و origin های مجاز و قطعه کد نصب ویجت را دارد؛ آدرس ویجت در قطعه کد از `VITE_WIDGET_URL` (در `frontend/panel/.env`) می‌آید. نقش‌ها و قواعد در [`docs/slice-2b.md`](docs/slice-2b.md).
+
 ### امتحان چت
 وارد پنل (`:5173`) شوید، بعد در صفحه ویجت (`:5174`) روی «Chat» بزنید و پیام بفرستید؛ همان لحظه در پنل ظاهر می‌شود و می‌توانید جواب بدهید.
 
@@ -69,6 +72,7 @@ cd backend && composer install && php artisan migrate && php artisan db:seed
 cd backend
 composer test             # PHPUnit روی SQLite in-memory
 vendor/bin/pint --test    # بررسی استایل
+cd ../frontend/panel && npm test   # ماتریس دسترسی فرانت (node --test)
 ```
 
 ## ساختار پوشه‌ها
