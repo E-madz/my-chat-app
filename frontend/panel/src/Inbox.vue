@@ -13,6 +13,12 @@ const messagesEl = ref(null)
 
 const selected = computed(() => conversations.value.find((c) => c.id === selectedId.value))
 const visitorName = (visitor) => visitor?.name ?? `Visitor #${visitor?.id}`
+// Who wrote an operator message. A removed member's name is kept, marked as removed.
+const senderLabel = (message) => {
+  const sender = message.sender
+  if (!sender) return ''
+  return sender.removed ? `${sender.name ?? 'Former member'} (removed)` : sender.name
+}
 const formatDate = (iso) => (iso ? new Date(iso).toLocaleString() : '')
 
 const byActivity = (a, b) => (b.last_message_at ?? '').localeCompare(a.last_message_at ?? '')
@@ -110,7 +116,10 @@ onBeforeUnmount(disconnectEcho)
         :class="{ active: c.id === selectedId }"
         @click="select(c.id)"
       >
-        <strong>{{ visitorName(c.visitor) }}</strong>
+        <span class="item-head">
+          <strong>{{ visitorName(c.visitor) }}</strong>
+          <span v-if="c.site" class="site-tag" :title="`Website: ${c.site.name}`">{{ c.site.name }}</span>
+        </span>
         <span class="muted" dir="auto">{{ c.latest_message?.body }}</span>
       </button>
     </aside>
@@ -122,6 +131,7 @@ onBeforeUnmount(disconnectEcho)
           <strong>{{ visitorName(selected.visitor) }}</strong>
           <span v-if="selected.visitor.email">{{ selected.visitor.email }}</span>
           <dl>
+            <dt>Site</dt><dd>{{ selected.site?.name ?? '—' }}</dd>
             <dt>IP</dt><dd>{{ selected.visitor.ip_address ?? '—' }}</dd>
             <dt>Browser</dt><dd :title="selected.visitor.user_agent">{{ selected.visitor.user_agent ?? '—' }}</dd>
             <dt>Page</dt><dd :title="selected.visitor.initial_url">{{ selected.visitor.initial_url ?? '—' }}</dd>
@@ -129,7 +139,10 @@ onBeforeUnmount(disconnectEcho)
           </dl>
         </header>
         <div ref="messagesEl" class="messages">
-          <div v-for="m in messages" :key="m.id" class="bubble" :class="m.sender_type" dir="auto">{{ m.body }}</div>
+          <div v-for="m in messages" :key="m.id" class="bubble-wrap" :class="m.sender_type">
+            <small v-if="m.sender_type === 'operator'" class="sender" :class="{ removed: m.sender?.removed }">{{ senderLabel(m) }}</small>
+            <div class="bubble" :class="m.sender_type" dir="auto">{{ m.body }}</div>
+          </div>
         </div>
         <form class="composer" @submit.prevent="submit">
           <input v-model="draft" placeholder="Write a reply…" autocomplete="off" dir="auto" />
@@ -155,6 +168,13 @@ onBeforeUnmount(disconnectEcho)
 .visitor dd { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat { display: flex; flex-direction: column; padding: 12px; min-height: 0; }
 .messages { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.item-head { display: flex; align-items: center; gap: 8px; }
+.site-tag { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px 8px; border-radius: 10px; background: #e0f2fe; color: #075985; font-size: 11px; }
+.bubble-wrap { display: flex; flex-direction: column; gap: 2px; max-width: 70%; align-self: flex-start; }
+.bubble-wrap.operator { align-self: flex-end; align-items: flex-end; }
+.sender { color: #777; font-size: 11px; }
+.sender.removed { font-style: italic; }
+.bubble-wrap .bubble { max-width: 100%; align-self: auto; }
 .bubble { max-width: 70%; padding: 8px 12px; border-radius: 12px; background: #f1f1f1; align-self: flex-start; white-space: pre-wrap; overflow-wrap: anywhere; }
 .bubble.operator { background: #4f46e5; color: #fff; align-self: flex-end; }
 .composer { display: flex; gap: 8px; padding-top: 12px; }
