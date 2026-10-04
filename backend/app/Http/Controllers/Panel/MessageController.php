@@ -4,42 +4,49 @@ namespace App\Http\Controllers\Panel;
 
 use App\Actions\SendMessage;
 use App\Http\Controllers\Controller;
-use App\Http\Requests\SendMessageRequest;
+use App\Http\Requests\ListMessagesRequest;
+use App\Http\Requests\StoreReplyRequest;
 use App\Http\Resources\MessageResource;
 use App\Models\Conversation;
-use App\Models\Message;
 use App\Models\WorkspaceMember;
+use App\Queries\MessageWindow;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\Gate;
 
 class MessageController extends Controller
 {
-    public function index(Request $request, string $conversation): AnonymousResourceCollection
+    /** A window onto the conversation's history; see MessageWindow for the cursors. */
+    public function index(ListMessagesRequest $request, string $conversation): JsonResponse
     {
         $conversation = $this->findForMember($request, $conversation);
         Gate::authorize('view', $conversation);
 
-        $messages = Message::where('conversation_id', $conversation->id)
-            ->with('workspaceMember')
-            ->latest('id')
-            ->limit(50)
-            ->get()
-            ->reverse()
-            ->values();
+        $page = MessageWindow::fetch(
+            $conversation,
+            $request->integer('before_seq') ?: null,
+            $request->has('after_seq') ? $request->integer('after_seq') : null,
+            $request->integer('limit', MessageWindow::DEFAULT_LIMIT),
+            ['workspaceMember'],
+        );
 
-        return MessageResource::collection($messages);
+        return response()->json([
+            'data' => MessageResource::collection($page['messages'])->resolve(),
+            'meta' => $page['meta'],
+        ]);
     }
 
-    public function store(SendMessageRequest $request, SendMessage $sendMessage, string $conversation): JsonResponse
+    /** 201 when stored; 200 with the original message when this was a retry (same client_message_id). */
+    public function store(StoreReplyRequest $request, SendMessage $sendMessage): JsonResponse
     {
-        $conversation = $this->findForMember($request, $conversation);
-        Gate::authorize('reply', $conversation);
+        $sent = $sendMessage->fromMember(
+            $request->user('panel'),
+            $request->conversation(),
+            $request->validated('body'),
+            $request->validated('client_message_id'),
+        );
 
-        $message = $sendMessage->fromMember($request->user('panel'), $conversation, $request->validated('body'));
-
-        return MessageResource::make($message)->response()->setStatusCode(201);
+        return MessageResource::make($sent->message)->response()->setStatusCode($sent->created ? 201 : 200);
     }
 
     /**

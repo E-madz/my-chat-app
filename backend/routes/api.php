@@ -22,6 +22,8 @@ Route::prefix('widget')->group(function () {
             ->middleware('throttle:widget-read');
         Route::post('messages', [Widget\MessageController::class, 'store'])
             ->middleware('throttle:widget-messages');
+        Route::get('messages', [Widget\MessageController::class, 'index'])
+            ->middleware('throttle:widget-read');
         Route::patch('visitor', [Widget\VisitorController::class, 'update'])
             ->middleware('throttle:widget-profile');
     });

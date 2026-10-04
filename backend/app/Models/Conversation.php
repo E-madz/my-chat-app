@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
-#[Fillable(['workspace_id', 'site_id', 'visitor_id', 'status', 'last_message_at'])]
+#[Fillable(['workspace_id', 'site_id', 'visitor_id', 'status', 'last_seq', 'last_message_at'])]
 class Conversation extends Model
 {
     /** @use HasFactory<ConversationFactory> */
@@ -24,6 +24,7 @@ class Conversation extends Model
     {
         return [
             'status' => ConversationStatus::class,
+            'last_seq' => 'integer',
             'last_message_at' => 'datetime',
         ];
     }

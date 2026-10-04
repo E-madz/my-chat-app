@@ -46,8 +46,9 @@ export function createClient({ apiUrl, siteKey }) {
     }
   }
 
-  async function request(method, path, { body, token } = {}) {
-    const response = await fetch(`${base}${path}`, {
+  async function request(method, path, { body, token, query } = {}) {
+    const qs = query ? new URLSearchParams(Object.entries(query).filter(([, v]) => v !== undefined && v !== null)).toString() : ''
+    const response = await fetch(`${base}${path}${qs ? `?${qs}` : ''}`, {
       method,
       headers: {
         Accept: 'application/json',
@@ -63,12 +64,12 @@ export function createClient({ apiUrl, siteKey }) {
     if (response.status === 422) throw new ValidationError((await response.json()).errors ?? {})
     if (!response.ok) throw new Error(`${method} ${path} failed with ${response.status}`)
 
-    return (await response.json()).data
+    return response.json()
   }
 
   /** Identify this browser as a visitor. The server issues the token. */
   async function startSession() {
-    const data = await request('POST', '/widget/session', {
+    const { data } = await request('POST', '/widget/session', {
       body: { site_key: siteKey, page_url: window.location.href },
     })
     const session = { token: data.token, visitorId: data.visitor_id }
@@ -81,8 +82,25 @@ export function createClient({ apiUrl, siteKey }) {
     loadSession,
     clearSession,
     startSession,
-    fetchConversation: (token) => request('GET', '/widget/conversation', { token }),
-    postMessage: (token, body) => request('POST', '/widget/messages', { token, body: { body } }),
-    updateProfile: (token, profile) => request('PATCH', '/widget/visitor', { token, body: profile }),
+    fetchConversation: async (token) => (await request('GET', '/widget/conversation', { token })).data,
+    /** A window of the visitor's messages: `{ before_seq }` pages back, `{ after_seq }` recovers a gap. */
+    fetchMessages: async (token, query) => {
+      const res = await request('GET', '/widget/messages', { token, query })
+      return { messages: res.data, meta: res.meta }
+    },
+    // The same client_message_id on every retry makes the send idempotent on the server.
+    postMessage: async (token, body, clientMessageId) =>
+      (await request('POST', '/widget/messages', { token, body: { body, client_message_id: clientMessageId } })).data,
+    updateProfile: async (token, profile) => (await request('PATCH', '/widget/visitor', { token, body: profile })).data,
   }
+}
+
+/** A UUID v4 for client_message_id; crypto.randomUUID needs a secure context, which a customer's site may lack. */
+export function newClientMessageId() {
+  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID()
+  const b = globalThis.crypto.getRandomValues(new Uint8Array(16))
+  b[6] = (b[6] & 0x0f) | 0x40
+  b[8] = (b[8] & 0x3f) | 0x80
+  const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('')
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`
 }

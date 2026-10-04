@@ -21,6 +21,8 @@ class MessageResource extends JsonResource
         return [
             'id' => $this->id,
             'conversation_id' => $this->conversation_id,
+            'seq' => $this->seq,
+            'client_message_id' => $this->client_message_id,
             'sender_type' => $this->sender_type->value,
             'visitor_id' => $this->visitor_id,
             'workspace_member_id' => $this->workspace_member_id,

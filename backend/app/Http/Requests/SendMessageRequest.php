@@ -11,6 +11,8 @@ class SendMessageRequest extends FormRequest
     {
         return [
             'body' => ['required', 'string', 'max:'.config('chat.message_max_length')],
+            // Chosen by the sender once per message and repeated when retrying (a UUID or ULID).
+            'client_message_id' => ['required', 'string', 'regex:/^[A-Za-z0-9_-]{8,36}$/'],
         ];
     }
 }

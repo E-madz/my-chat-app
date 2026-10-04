@@ -32,7 +32,7 @@ class TokenSeparationTest extends TestCase
         $headers = ['Authorization' => $token, 'Origin' => $this->widgetOrigin];
 
         $this->getJson('/api/v1/widget/conversation', $headers)->assertUnauthorized();
-        $this->postJson('/api/v1/widget/messages', ['body' => 'Hi'], $headers)->assertUnauthorized();
+        $this->postJson('/api/v1/widget/messages', ['body' => 'Hi', 'client_message_id' => fake()->uuid()], $headers)->assertUnauthorized();
         $this->patchJson('/api/v1/widget/visitor', ['name' => 'X'], $headers)->assertUnauthorized();
         $this->assertDatabaseCount('messages', 0);
     }

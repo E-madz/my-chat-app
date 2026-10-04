@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\SenderType;
 use App\Models\Message;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -20,7 +21,10 @@ class VisitorMessageResource extends JsonResource
         return [
             'id' => $this->id,
             'conversation_id' => $this->conversation_id,
+            'seq' => $this->seq,
             'sender_type' => $this->sender_type->value,
+            // Only the visitor's own messages carry it, so a retry or a second tab can recognise them.
+            'client_message_id' => $this->sender_type === SenderType::Visitor ? $this->client_message_id : null,
             'body' => $this->body,
             'created_at' => $this->created_at,
         ];

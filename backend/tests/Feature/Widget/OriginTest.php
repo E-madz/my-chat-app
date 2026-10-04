@@ -80,7 +80,7 @@ class OriginTest extends TestCase
         $evil = $this->widgetHeaders($token, 'https://evil.test');
 
         $this->getJson('/api/v1/widget/conversation', $evil)->assertForbidden();
-        $this->postJson('/api/v1/widget/messages', ['body' => 'Hi'], $evil)->assertForbidden();
+        $this->postJson('/api/v1/widget/messages', ['body' => 'Hi', 'client_message_id' => fake()->uuid()], $evil)->assertForbidden();
         $this->patchJson('/api/v1/widget/visitor', ['name' => 'Eve'], $evil)->assertForbidden();
 
         $this->assertDatabaseCount('messages', 0);
@@ -92,7 +92,7 @@ class OriginTest extends TestCase
 
     public function test_the_token_is_checked_before_the_origin(): void
     {
-        $this->postJson('/api/v1/widget/messages', ['body' => 'Hi'], $this->widgetHeaders('wrong', 'https://evil.test'))
+        $this->postJson('/api/v1/widget/messages', ['body' => 'Hi', 'client_message_id' => fake()->uuid()], $this->widgetHeaders('wrong', 'https://evil.test'))
             ->assertUnauthorized();
     }
 

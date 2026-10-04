@@ -6,8 +6,8 @@ use App\Enums\ConversationStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\VisitorMessageResource;
 use App\Http\Resources\VisitorProfileResource;
-use App\Models\Message;
 use App\Models\Visitor;
+use App\Queries\MessageWindow;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -27,13 +27,13 @@ class ConversationController extends Controller
             ->latest('id')
             ->first();
 
-        $messages = $conversation
-            ? Message::where('conversation_id', $conversation->id)->latest('id')->limit(50)->get()->reverse()->values()
-            : collect();
+        $page = $conversation ? MessageWindow::fetch($conversation, null, null) : null;
 
         return response()->json(['data' => [
             'conversation_id' => $conversation?->id,
-            'messages' => VisitorMessageResource::collection($messages)->resolve(),
+            'messages' => $page ? VisitorMessageResource::collection($page['messages'])->resolve() : [],
+            'has_more_before' => $page['meta']['has_more_before'] ?? false,
+            'last_seq' => $conversation?->last_seq ?? 0,
             'visitor' => VisitorProfileResource::make($visitor)->resolve(),
             'realtime' => config('chat.realtime'),
         ]]);

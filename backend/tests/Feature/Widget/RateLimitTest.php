@@ -70,11 +70,11 @@ class RateLimitTest extends TestCase
         [, $alice] = $this->visitorWithHeaders();
         [, $bob] = $this->visitorWithHeaders();
 
-        $this->postJson('/api/v1/widget/messages', ['body' => '1'], $alice)->assertCreated();
-        $this->postJson('/api/v1/widget/messages', ['body' => '2'], $alice)->assertCreated();
-        $this->postJson('/api/v1/widget/messages', ['body' => '3'], $alice)->assertStatus(429)->assertHeader('Retry-After');
+        $this->postJson('/api/v1/widget/messages', ['body' => '1', 'client_message_id' => fake()->uuid()], $alice)->assertCreated();
+        $this->postJson('/api/v1/widget/messages', ['body' => '2', 'client_message_id' => fake()->uuid()], $alice)->assertCreated();
+        $this->postJson('/api/v1/widget/messages', ['body' => '3', 'client_message_id' => fake()->uuid()], $alice)->assertStatus(429)->assertHeader('Retry-After');
 
-        $this->postJson('/api/v1/widget/messages', ['body' => 'hi'], $bob)->assertCreated();
+        $this->postJson('/api/v1/widget/messages', ['body' => 'hi', 'client_message_id' => fake()->uuid()], $bob)->assertCreated();
         $this->assertDatabaseCount('messages', 3);
     }
 
@@ -83,12 +83,12 @@ class RateLimitTest extends TestCase
         config(['chat.rate_limits.widget_messages' => 1]);
         [, $headers] = $this->visitorWithHeaders();
 
-        $this->postJson('/api/v1/widget/messages', ['body' => '1'], $headers)->assertCreated();
-        $this->postJson('/api/v1/widget/messages', ['body' => '2'], $headers)->assertStatus(429);
+        $this->postJson('/api/v1/widget/messages', ['body' => '1', 'client_message_id' => fake()->uuid()], $headers)->assertCreated();
+        $this->postJson('/api/v1/widget/messages', ['body' => '2', 'client_message_id' => fake()->uuid()], $headers)->assertStatus(429);
 
         $this->travel(61)->seconds();
 
-        $this->postJson('/api/v1/widget/messages', ['body' => '3'], $headers)->assertCreated();
+        $this->postJson('/api/v1/widget/messages', ['body' => '3', 'client_message_id' => fake()->uuid()], $headers)->assertCreated();
     }
 
     public function test_profile_updates_and_reads_are_limited_per_visitor(): void
@@ -119,9 +119,9 @@ class RateLimitTest extends TestCase
         config(['chat.rate_limits.widget_messages' => 1]);
         [$visitor, $headers] = $this->visitorWithHeaders();
 
-        $this->postJson('/api/v1/widget/messages', ['body' => 'x'], $this->widgetHeaders('wrong'))->assertUnauthorized();
+        $this->postJson('/api/v1/widget/messages', ['body' => 'x', 'client_message_id' => fake()->uuid()], $this->widgetHeaders('wrong'))->assertUnauthorized();
 
-        $this->postJson('/api/v1/widget/messages', ['body' => 'x'], $headers)->assertCreated();
+        $this->postJson('/api/v1/widget/messages', ['body' => 'x', 'client_message_id' => fake()->uuid()], $headers)->assertCreated();
         $this->assertNotNull($visitor);
         $this->assertInstanceOf(Visitor::class, $visitor);
     }

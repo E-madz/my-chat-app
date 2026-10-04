@@ -112,7 +112,7 @@ class VisitorIdentityTest extends TestCase
         $visitor->forceFill(['last_seen_at' => now()->subDays(31)])->save();
 
         $this->getJson('/api/v1/widget/conversation', $headers)->assertUnauthorized();
-        $this->postJson('/api/v1/widget/messages', ['body' => 'Hi'], $headers)->assertUnauthorized();
+        $this->postJson('/api/v1/widget/messages', ['body' => 'Hi', 'client_message_id' => fake()->uuid()], $headers)->assertUnauthorized();
         $this->assertDatabaseCount('messages', 0);
     }
 

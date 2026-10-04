@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['workspace_id', 'conversation_id', 'sender_type', 'visitor_id', 'workspace_member_id', 'body'])]
+#[Fillable(['workspace_id', 'conversation_id', 'seq', 'client_message_id', 'sender_type', 'visitor_id', 'workspace_member_id', 'body'])]
 class Message extends Model
 {
     /** @use HasFactory<MessageFactory> */
@@ -25,6 +25,7 @@ class Message extends Model
     {
         return [
             'sender_type' => SenderType::class,
+            'seq' => 'integer',
         ];
     }
 

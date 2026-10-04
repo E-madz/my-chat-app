@@ -50,9 +50,11 @@ class MessageSentTest extends TestCase
         $this->assertSame('message.sent', $event->broadcastAs(), 'the widget listens for the same event name');
 
         $payload = $event->broadcastWith()['message'];
-        $this->assertSame(['id', 'conversation_id', 'sender_type', 'body', 'created_at'], array_keys($payload));
+        $this->assertSame(['id', 'conversation_id', 'seq', 'sender_type', 'client_message_id', 'body', 'created_at'], array_keys($payload));
+        $this->assertNull($payload['client_message_id'], "an operator's client id is not shown to the visitor");
         $this->assertStringNotContainsString('Alice', json_encode($event->broadcastWith()));
-        $this->assertStringNotContainsString((string) $member->id.',', json_encode($payload).',');
+        $this->assertArrayNotHasKey('workspace_member_id', $payload);
+        $this->assertArrayNotHasKey('sender', $payload);
     }
 
     public function test_neither_event_reaches_the_other_audience(): void

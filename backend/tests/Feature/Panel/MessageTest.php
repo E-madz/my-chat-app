@@ -22,7 +22,7 @@ class MessageTest extends TestCase
         $conversation = Conversation::factory()->create();
 
         $this->getJson("/api/v1/panel/conversations/{$conversation->id}/messages")->assertUnauthorized();
-        $this->postJson("/api/v1/panel/conversations/{$conversation->id}/messages", ['body' => 'Hi'])->assertUnauthorized();
+        $this->postJson("/api/v1/panel/conversations/{$conversation->id}/messages", ['body' => 'Hi', 'client_message_id' => fake()->uuid()])->assertUnauthorized();
     }
 
     public function test_it_lists_a_conversations_messages_oldest_first(): void
@@ -44,7 +44,7 @@ class MessageTest extends TestCase
         $member = WorkspaceMember::factory()->create();
         $conversation = Conversation::factory()->create(['workspace_id' => $member->workspace_id, 'last_message_at' => now()->subDay()]);
 
-        $this->postJson("/api/v1/panel/conversations/{$conversation->id}/messages", ['body' => 'How can I help?'], $this->panelHeaders($member))
+        $this->postJson("/api/v1/panel/conversations/{$conversation->id}/messages", ['body' => 'How can I help?', 'client_message_id' => fake()->uuid()], $this->panelHeaders($member))
             ->assertCreated()
             ->assertJsonPath('data.sender_type', 'operator')
             ->assertJsonPath('data.workspace_member_id', $member->id);
@@ -68,7 +68,7 @@ class MessageTest extends TestCase
         $headers = $this->panelHeaders($member);
 
         $this->getJson("/api/v1/panel/conversations/{$foreign->id}/messages", $headers)->assertNotFound();
-        $this->postJson("/api/v1/panel/conversations/{$foreign->id}/messages", ['body' => 'Hi'], $headers)->assertNotFound();
+        $this->postJson("/api/v1/panel/conversations/{$foreign->id}/messages", ['body' => 'Hi', 'client_message_id' => fake()->uuid()], $headers)->assertNotFound();
 
         $this->assertDatabaseCount('messages', 0);
         Event::assertNotDispatched(MessageSent::class);
@@ -79,7 +79,7 @@ class MessageTest extends TestCase
         $member = WorkspaceMember::factory()->create();
         $conversation = Conversation::factory()->create(['workspace_id' => $member->workspace_id]);
 
-        $this->postJson("/api/v1/panel/conversations/{$conversation->id}/messages", ['body' => ''], $this->panelHeaders($member))
+        $this->postJson("/api/v1/panel/conversations/{$conversation->id}/messages", ['body' => '', 'client_message_id' => fake()->uuid()], $this->panelHeaders($member))
             ->assertUnprocessable()
             ->assertJsonValidationErrors('body');
     }

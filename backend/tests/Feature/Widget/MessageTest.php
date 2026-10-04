@@ -23,7 +23,7 @@ class MessageTest extends TestCase
         Event::fake([MessageSent::class, MessageSentToVisitor::class]);
         [$visitor, $headers] = $this->visitorWithHeaders();
 
-        $response = $this->postJson('/api/v1/widget/messages', ['body' => 'Hello'], $headers);
+        $response = $this->postJson('/api/v1/widget/messages', ['body' => 'Hello', 'client_message_id' => fake()->uuid()], $headers);
 
         $response->assertCreated()->assertJsonPath('data.body', 'Hello')->assertJsonPath('data.sender_type', 'visitor');
 
@@ -50,8 +50,8 @@ class MessageTest extends TestCase
         Event::fake([MessageSent::class, MessageSentToVisitor::class]);
         [, $headers] = $this->visitorWithHeaders();
 
-        $this->postJson('/api/v1/widget/messages', ['body' => 'One'], $headers)->assertCreated();
-        $this->postJson('/api/v1/widget/messages', ['body' => 'Two'], $headers)->assertCreated();
+        $this->postJson('/api/v1/widget/messages', ['body' => 'One', 'client_message_id' => fake()->uuid()], $headers)->assertCreated();
+        $this->postJson('/api/v1/widget/messages', ['body' => 'Two', 'client_message_id' => fake()->uuid()], $headers)->assertCreated();
 
         $this->assertSame(1, Conversation::count());
         $this->assertSame(2, Message::count());
@@ -63,7 +63,7 @@ class MessageTest extends TestCase
         [$visitor, $headers] = $this->visitorWithHeaders();
         Conversation::factory()->create(['visitor_id' => $visitor->id, 'status' => ConversationStatus::Closed]);
 
-        $this->postJson('/api/v1/widget/messages', ['body' => 'Back again'], $headers)->assertCreated();
+        $this->postJson('/api/v1/widget/messages', ['body' => 'Back again', 'client_message_id' => fake()->uuid()], $headers)->assertCreated();
 
         $this->assertSame(2, Conversation::count());
         $this->assertSame(1, Conversation::where('status', ConversationStatus::Open)->count());
@@ -71,8 +71,8 @@ class MessageTest extends TestCase
 
     public function test_it_requires_a_valid_visitor_token(): void
     {
-        $this->postJson('/api/v1/widget/messages', ['body' => 'Hi'], $this->widgetHeaders())->assertUnauthorized();
-        $this->postJson('/api/v1/widget/messages', ['body' => 'Hi'], $this->widgetHeaders('wrong'))->assertUnauthorized();
+        $this->postJson('/api/v1/widget/messages', ['body' => 'Hi', 'client_message_id' => fake()->uuid()], $this->widgetHeaders())->assertUnauthorized();
+        $this->postJson('/api/v1/widget/messages', ['body' => 'Hi', 'client_message_id' => fake()->uuid()], $this->widgetHeaders('wrong'))->assertUnauthorized();
 
         $this->assertDatabaseCount('messages', 0);
     }
@@ -81,7 +81,7 @@ class MessageTest extends TestCase
     {
         [$visitor] = $this->visitorWithHeaders();
 
-        $this->postJson('/api/v1/widget/messages', ['body' => 'Hi'], $this->widgetHeaders($visitor->token_hash))
+        $this->postJson('/api/v1/widget/messages', ['body' => 'Hi', 'client_message_id' => fake()->uuid()], $this->widgetHeaders($visitor->token_hash))
             ->assertUnauthorized();
     }
 
@@ -89,9 +89,9 @@ class MessageTest extends TestCase
     {
         [, $headers] = $this->visitorWithHeaders();
 
-        $this->postJson('/api/v1/widget/messages', ['body' => ''], $headers)->assertUnprocessable()->assertJsonValidationErrors('body');
+        $this->postJson('/api/v1/widget/messages', ['body' => '', 'client_message_id' => fake()->uuid()], $headers)->assertUnprocessable()->assertJsonValidationErrors('body');
         $this->postJson('/api/v1/widget/messages', [], $headers)->assertUnprocessable()->assertJsonValidationErrors('body');
-        $this->postJson('/api/v1/widget/messages', ['body' => str_repeat('a', 4001)], $headers)->assertUnprocessable()->assertJsonValidationErrors('body');
+        $this->postJson('/api/v1/widget/messages', ['body' => str_repeat('a', 4001), 'client_message_id' => fake()->uuid()], $headers)->assertUnprocessable()->assertJsonValidationErrors('body');
 
         $this->assertDatabaseCount('messages', 0);
     }
@@ -106,8 +106,8 @@ class MessageTest extends TestCase
             ->assertJsonPath('data.conversation_id', null)
             ->assertJsonPath('data.messages', []);
 
-        $this->postJson('/api/v1/widget/messages', ['body' => 'One'], $headers);
-        $this->postJson('/api/v1/widget/messages', ['body' => 'Two'], $headers);
+        $this->postJson('/api/v1/widget/messages', ['body' => 'One', 'client_message_id' => fake()->uuid()], $headers);
+        $this->postJson('/api/v1/widget/messages', ['body' => 'Two', 'client_message_id' => fake()->uuid()], $headers);
 
         $response = $this->getJson('/api/v1/widget/conversation', $headers)->assertOk();
 
@@ -122,7 +122,7 @@ class MessageTest extends TestCase
         [, $alice] = $this->visitorWithHeaders($site);
         [, $bob] = $this->visitorWithHeaders($site);
 
-        $this->postJson('/api/v1/widget/messages', ['body' => 'Alice secret'], $alice);
+        $this->postJson('/api/v1/widget/messages', ['body' => 'Alice secret', 'client_message_id' => fake()->uuid()], $alice);
 
         $this->getJson('/api/v1/widget/conversation', $bob)
             ->assertOk()

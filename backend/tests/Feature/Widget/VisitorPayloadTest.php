@@ -16,7 +16,7 @@ class VisitorPayloadTest extends TestCase
 {
     use InteractsWithWidget, RefreshDatabase;
 
-    private const KEYS = ['id', 'conversation_id', 'sender_type', 'body', 'created_at'];
+    private const KEYS = ['id', 'conversation_id', 'seq', 'sender_type', 'client_message_id', 'body', 'created_at'];
 
     public function test_operator_replies_reach_the_widget_without_any_operator_identity(): void
     {
@@ -46,7 +46,7 @@ class VisitorPayloadTest extends TestCase
     {
         [, $headers] = $this->visitorWithHeaders();
 
-        $response = $this->postJson('/api/v1/widget/messages', ['body' => 'Hi'], $headers)->assertCreated();
+        $response = $this->postJson('/api/v1/widget/messages', ['body' => 'Hi', 'client_message_id' => fake()->uuid()], $headers)->assertCreated();
 
         $this->assertSame(self::KEYS, array_keys($response->json('data')));
     }
@@ -54,7 +54,7 @@ class VisitorPayloadTest extends TestCase
     public function test_a_visitor_never_sees_other_visitors_or_workspace_ids_in_messages(): void
     {
         [$visitor, $headers] = $this->visitorWithHeaders();
-        $response = $this->postJson('/api/v1/widget/messages', ['body' => 'Hi'], $headers)->assertCreated();
+        $response = $this->postJson('/api/v1/widget/messages', ['body' => 'Hi', 'client_message_id' => fake()->uuid()], $headers)->assertCreated();
 
         $this->assertArrayNotHasKey('visitor_id', $response->json('data'));
         $this->assertArrayNotHasKey('workspace_id', $response->json('data'));

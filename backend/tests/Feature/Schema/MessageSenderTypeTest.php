@@ -21,6 +21,7 @@ class MessageSenderTypeTest extends TestCase
             'id' => (string) Str::ulid(),
             'workspace_id' => $conversation->workspace_id,
             'conversation_id' => $conversation->id,
+            'seq' => 1,
             'sender_type' => $senderType,
             'body' => 'x',
         ]);
@@ -40,5 +41,33 @@ class MessageSenderTypeTest extends TestCase
         }
 
         $this->assertDatabaseCount('messages', 3);
+    }
+
+    public function test_numbers_are_unique_per_conversation_and_a_forgotten_one_is_caught(): void
+    {
+        $conversation = Conversation::factory()->create();
+        $row = fn (?int $seq) => array_filter([
+            'id' => (string) Str::ulid(),
+            'workspace_id' => $conversation->workspace_id,
+            'conversation_id' => $conversation->id,
+            'seq' => $seq,
+            'sender_type' => 'system',
+            'body' => 'x',
+        ], fn ($v) => $v !== null);
+
+        DB::table('messages')->insert($row(1));
+        DB::table('messages')->insert($row(2));
+
+        try {
+            DB::table('messages')->insert($row(2));
+            $this->fail('a duplicate seq was accepted');
+        } catch (QueryException) {
+            $this->addToAssertionCount(1);
+        }
+
+        // Forgetting seq stores the placeholder 0 once; the next forgotten one collides.
+        DB::table('messages')->insert($row(null));
+        $this->expectException(QueryException::class);
+        DB::table('messages')->insert($row(null));
     }
 }

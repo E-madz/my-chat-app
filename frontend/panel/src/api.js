@@ -31,8 +31,9 @@ async function messageOf(response, fallback) {
   }
 }
 
-async function request(method, path, { body, authenticated = true } = {}) {
-  const response = await fetch(`${API_URL}${path}`, {
+async function request(method, path, { body, authenticated = true, query, envelope = false } = {}) {
+  const qs = query ? new URLSearchParams(Object.entries(query).filter(([, v]) => v !== undefined && v !== null)).toString() : ''
+  const response = await fetch(`${API_URL}${path}${qs ? `?${qs}` : ''}`, {
     method,
     headers: {
       Accept: 'application/json',
@@ -54,7 +55,9 @@ async function request(method, path, { body, authenticated = true } = {}) {
   if (response.status === 422) throw new ValidationError((await response.json()).errors ?? {})
   if (!response.ok) throw new Error(`${method} ${path} failed with ${response.status}`)
 
-  return response.status === 204 ? null : (await response.json()).data
+  if (response.status === 204) return null
+  const json = await response.json()
+  return envelope ? json : json.data
 }
 
 export async function login(email, password) {
@@ -76,9 +79,22 @@ export const changePassword = (current, next, confirmation) =>
 
 export const getMe = () => request('GET', '/auth/me')
 export const listConversations = () => request('GET', '/panel/conversations')
-export const listMessages = (conversationId) => request('GET', `/panel/conversations/${conversationId}/messages`)
-export const sendReply = (conversationId, text) =>
-  request('POST', `/panel/conversations/${conversationId}/messages`, { body: { body: text } })
+/** A window of messages: `{ before_seq }` pages back, `{ after_seq }` recovers a gap. Resolves `{ data, meta }`. */
+export const listMessages = (conversationId, query) =>
+  request('GET', `/panel/conversations/${conversationId}/messages`, { query, envelope: true })
+// The same client_message_id on every retry makes the send idempotent on the server.
+export const sendReply = (conversationId, text, clientMessageId) =>
+  request('POST', `/panel/conversations/${conversationId}/messages`, { body: { body: text, client_message_id: clientMessageId } })
+
+/** A UUID v4 for client_message_id; crypto.randomUUID needs a secure context. */
+export function newClientMessageId() {
+  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID()
+  const b = globalThis.crypto.getRandomValues(new Uint8Array(16))
+  b[6] = (b[6] & 0x0f) | 0x40
+  b[8] = (b[8] & 0x3f) | 0x80
+  const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('')
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`
+}
 
 export const listMembers = () => request('GET', '/panel/members')
 export const createMember = (member) => request('POST', '/panel/members', { body: member })

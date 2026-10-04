@@ -39,7 +39,7 @@ class ConversationAccessTest extends TestCase
 
         $this->getJson('/api/v1/panel/conversations', $headers)->assertOk()->assertJsonCount(1, 'data');
         $this->getJson("/api/v1/panel/conversations/{$conversation->id}/messages", $headers)->assertOk()->assertJsonPath('data.0.body', 'Question');
-        $this->postJson("/api/v1/panel/conversations/{$conversation->id}/messages", ['body' => 'Answer'], $headers)
+        $this->postJson("/api/v1/panel/conversations/{$conversation->id}/messages", ['body' => 'Answer', 'client_message_id' => fake()->uuid()], $headers)
             ->assertCreated()
             ->assertJsonPath('data.workspace_member_id', $member->id);
     }
@@ -55,7 +55,7 @@ class ConversationAccessTest extends TestCase
 
         $this->getJson('/api/v1/panel/conversations', $headers)->assertOk()->assertJsonCount(0, 'data');
         $this->getJson("/api/v1/panel/conversations/{$foreign->id}/messages", $headers)->assertNotFound();
-        $this->postJson("/api/v1/panel/conversations/{$foreign->id}/messages", ['body' => 'Hi'], $headers)->assertNotFound();
+        $this->postJson("/api/v1/panel/conversations/{$foreign->id}/messages", ['body' => 'Hi', 'client_message_id' => fake()->uuid()], $headers)->assertNotFound();
         Event::assertNotDispatched(MessageSent::class);
     }
 
