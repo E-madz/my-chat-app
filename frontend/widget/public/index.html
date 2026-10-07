@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
+    <title>Demo customer website</title>
+    <style>
+      /* Deliberately aggressive: the widget lives in a shadow root and must not be affected. */
+      body { font-family: Georgia, serif; color: #222; line-height: 2; }
+      button, input { font: inherit; color: red; border: 5px dotted green; background: yellow; }
+    </style>
+  </head>
+  <body>
+    <h1>Demo customer website</h1>
+    <p>This page stands in for a customer's website. The chat widget is in the bottom-right corner.</p>
+    <button type="button">A site button the widget must not inherit styles from</button>
+
+    <!--
+      The installation snippet. Only two attributes are needed: realtime (WebSocket) settings
+      are fetched from the API.
+    -->
+    <script src="/widget.js" data-site-key="demo-site-key-local" data-api-url="http://localhost:8000/api/v1" async></script>
+  </body>
+</html>
