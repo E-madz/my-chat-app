@@ -1,90 +1,193 @@
 # my-chat-app
 
-یک پلتفرم پشتیبانی آنلاین و چت سازمانی (مشابه Goftino / Crisp): ویجت چت برای بازدیدکنندگان سایت‌ها و پنل برای اپراتورها.
+A multi-tenant, real-time customer support chat platform (similar to Crisp / Goftino), consisting of a **Laravel 13 API + WebSocket backend**, an **operator panel**, and a **single-file embeddable visitor widget**.
 
-| بخش | تکنولوژی | مسیر |
+Built using **vertical slices** with a focus on backend engineering fundamentals: workspace-scoped multi-tenancy, fail-closed origin enforcement, real-time broadcasting, message sequencing/idempotency, role-based authorization, and extensive automated testing.
+
+---
+
+## Tech Stack
+
+| Component | Technology | Path |
 |---|---|---|
-| API و WebSocket | Laravel 13 (API-only)، MySQL، Redis، Reverb | `backend/` |
-| پنل اپراتور | Vue 3 + Vite | `frontend/panel/` |
-| ویجت بازدیدکننده | Vue 3 + Vite | `frontend/widget/` |
+| **API & WebSockets** | PHP `^8.3`, Laravel `^13.17`, Sanctum `^4.3`, Laravel Reverb `^1.12`, MySQL 8+, Redis 7 | `backend/` |
+| **Operator Panel** | Vue `^3.5`, Vite `^7.0`, Laravel Echo `^2.0`, `pusher-js` | `frontend/panel/` |
+| **Visitor Widget** | Vue `^3.5` (Custom Element bundle), Vite `^7.0`, Laravel Echo `^2.0` | `frontend/widget/` |
+| **Testing & Style** | PHPUnit `^12.5` (**281 test methods**), Laravel Pint `^1.27`, Node `--test` (panel permissions) | `backend/tests/`, `frontend/panel/test/` |
 
-توسعه به‌صورت **برش‌های عمودی** (vertical slice) انجام می‌شود. وضعیت فعلی: **برش ۳ب (چرخه‌ی عمر گفتگو، خوانده‌نشده و Seen)**. سند هر برش: [`docs/slice-0.md`](docs/slice-0.md)، [`docs/slice-1.md`](docs/slice-1.md)، [`docs/slice-2a.md`](docs/slice-2a.md)، [`docs/slice-2b.md`](docs/slice-2b.md)، [`docs/slice-2c.md`](docs/slice-2c.md)، [`docs/slice-3a.md`](docs/slice-3a.md)، [`docs/slice-3b.md`](docs/slice-3b.md)، راهنمای تست دستی برش ۳: [`docs/slice-3-testing.md`](docs/slice-3-testing.md).
+---
 
-## راه‌اندازی (بدون Docker)
+## Backend Engineering Highlights
 
-### پیش‌نیازها
-- PHP 8.3+ با اکستنشن‌های `pdo_mysql`، `redis`، `mbstring`، `xml`، `curl`، `zip`، `pcntl`
-- Composer 2، Node.js 22+
-- MySQL 8 (یا MariaDB 10.11+) و Redis 7، نصب‌شده روی سیستم و در حال اجرا
+- **Workspace-Scoped Multi-Tenancy**:
+  - `BelongsToWorkspace` trait, `WorkspaceScope` global scope, and `CurrentWorkspace` context ensure all tenant-owned data stays isolated per workspace.
+  - `SetCurrentWorkspace` middleware (`panel.workspace`) guards every authenticated operator route; a dedicated automated test (`tests/Feature/Tenancy/RouteGuardTest.php`) fails the build if any route omits it.
+- **Dual Guards & Real-Time WebSockets (Laravel Reverb)**:
+  - Separate Sanctum authentication guards for operators (`auth:panel`) and visitors (`auth:widget`).
+  - Authorized private channels in `backend/routes/channels.php`:
+    - `workspace.{workspaceId}` — restricted to authenticated members of that workspace.
+    - `visitor.{visitorId}` — restricted to the matching visitor **and** an origin allowed by their site.
+  - Real-time events: `MessageSent`, `MessageSentToVisitor`, `ConversationUpdated`, `ConversationUpdatedForVisitor`, and `VisitorUpdated`.
+- **Fail-Closed Origin Enforcement**:
+  - `OriginPolicy` and `EnsureAllowedOrigin` middleware validate the `Origin` header against `sites.allowed_origins` on both REST endpoints and WebSocket channel authorization. Sites without configured origins fail closed (`403`).
+- **Message Ordering, Idempotency & Lifecycle**:
+  - `SendMessage` action handles per-conversation message `sequence` numbers and `client_id` idempotency to prevent duplicate sends and ordering races (accompanied by `backend/scripts/concurrency-check.sh`).
+  - `ConversationLifecycle` and `MessageWindow` manage open/closed/reopened state transitions, read cursors, unread counts, and paginated message windows.
+- **Role-Based Authorization & Soft Deletes**:
+  - Backed PHP enums (`WorkspaceRole`, `ConversationStatus`, `SenderType`) paired with explicit Laravel Policies (`ConversationPolicy`, `SitePolicy`, `WorkspaceMemberPolicy`).
+  - Soft deletes on `workspace_members` preserve message/audit history when members are removed.
+- **Middleware Ordering & Rate Limiting**:
+  - Widget routes enforce strict ordering: authenticate (`401`) → verify origin (`403`) → record visitor activity (`widget.touch`) → route-specific throttle (`429`).
+  - Dedicated named limiters for auth (`auth-login`, `auth-password`), panel (`panel`), and widget (`widget-session`, `widget-read`, `widget-messages`, `widget-profile`).
+- **Automated Test Coverage**:
+  - **281 PHPUnit test methods** across Feature and Unit suites (`Auth`, `Broadcasting`, `Console`, `Conversations`, `Messages`, `Panel`, `Policies`, `Schema`, `Tenancy`, `Widget`, `OriginPolicy`, `WorkspaceRole`).
+  - Frontend permission matrix tested with Node's built-in test runner (`node --test`).
 
-### بک‌اند
+---
+
+## Architecture Overview
+
+```text
+my-chat-app/
+├── backend/
+│   ├── app/
+│   │   ├── Actions/          # SendMessage, SentMessage, ConversationLifecycle
+│   │   ├── Console/Commands/ # CreateWorkspace (php artisan workspace:create)
+│   │   ├── Enums/            # WorkspaceRole, ConversationStatus, SenderType
+│   │   ├── Events/           # Broadcast events for panel & widget channels
+│   │   ├── Http/
+│   │   │   ├── Controllers/  # Thin Auth, Panel, and Widget controllers
+│   │   │   ├── Middleware/   # EnsureAllowedOrigin, SetCurrentWorkspace, TouchVisitor
+│   │   │   ├── Requests/     # Form Request validation
+│   │   │   └── Resources/    # API response transformers
+│   │   ├── Models/           # Workspace, WorkspaceMember, Site, Visitor, Conversation, Message
+│   │   ├── Policies/         # ConversationPolicy, SitePolicy, WorkspaceMemberPolicy
+│   │   ├── Queries/          # MessageWindow
+│   │   ├── Support/          # Framework-agnostic helpers (OriginPolicy)
+│   │   └── Tenancy/          # BelongsToWorkspace, CurrentWorkspace, WorkspaceScope
+│   ├── routes/
+│   │   ├── api.php           # /api/v1/{widget,auth,panel}
+│   │   └── channels.php      # Authorized WebSocket channels
+│   ├── scripts/              # concurrency-check.sh
+│   └── tests/                # 281 PHPUnit test methods
+├── frontend/
+│   ├── panel/                # Vue 3 operator dashboard
+│   └── widget/               # Single-file embeddable visitor widget (dist/widget.js)
+└── docs/                     # Vertical slice specs & design decisions
+```
+
+---
+
+## API Overview
+
+All API routes are mounted under `/api/v1`.
+
+### Widget (`/api/v1/widget`)
+| Method | Endpoint | Description |
+|---|---|---|
+| `POST` | `/session` | Start or resume a visitor session (origin-checked & throttled) |
+| `GET` | `/conversation` | Fetch current visitor conversation |
+| `GET` | `/messages` | Fetch paginated message window |
+| `POST` | `/messages` | Send a visitor message |
+| `POST` | `/read` | Update visitor read cursor |
+| `PATCH` | `/visitor` | Update visitor identity/profile fields |
+
+### Auth (`/api/v1/auth`)
+| Method | Endpoint | Description |
+|---|---|---|
+| `POST` | `/login` | Authenticate operator and issue Sanctum token |
+| `GET` | `/me` | Get authenticated member & workspace info |
+| `POST` | `/logout` | Revoke current access token |
+| `PUT` | `/password` | Change operator password |
+
+### Operator Panel (`/api/v1/panel`)
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/conversations` | List workspace conversations |
+| `POST` | `/conversations/{conversation}/close` | Close conversation |
+| `POST` | `/conversations/{conversation}/reopen` | Reopen conversation |
+| `POST` | `/conversations/{conversation}/read` | Mark conversation read (advance read cursor) |
+| `GET` | `/conversations/{conversation}/messages` | Fetch message window |
+| `POST` | `/conversations/{conversation}/messages` | Send operator reply |
+| `GET` / `POST` | `/members` | List or create workspace members |
+| `PATCH` / `DELETE` | `/members/{member}` | Update role/details or soft-delete member |
+| `GET` / `POST` | `/sites` | List or create sites (owner/admin) |
+| `PATCH` / `DELETE` | `/sites/{site}` | Update allowed origins/settings or delete site |
+
+---
+
+## Vertical Slice Docs
+
+Current milestone: **Slice 3b (Conversation lifecycle, unread counts & read cursors / Seen)**.
+
+Design decisions and trade-offs for each slice are documented in `docs/`:
+- [`docs/slice-0.md`](docs/slice-0.md) — Foundation & schema
+- [`docs/slice-1.md`](docs/slice-1.md) — Widget sessions & fail-closed origin policy
+- [`docs/slice-2a.md`](docs/slice-2a.md) — Panel auth & workspace tenancy
+- [`docs/slice-2b.md`](docs/slice-2b.md) — Team & site management (roles/policies)
+- [`docs/slice-2c.md`](docs/slice-2c.md) — Messaging reliability & hardening
+- [`docs/slice-3a.md`](docs/slice-3a.md) — Real-time updates & message windows
+- [`docs/slice-3b.md`](docs/slice-3b.md) — Conversation lifecycle, unread & Seen
+- [`docs/slice-3-testing.md`](docs/slice-3-testing.md) — Manual testing guide for Slice 3
+
+---
+
+## Local Setup (without Docker)
+
+### Prerequisites
+- PHP 8.3+ with `pdo_mysql`, `redis`, `mbstring`, `xml`, `curl`, `zip`, `pcntl`
+- Composer 2, Node.js 22+
+- MySQL 8+ (or MariaDB 10.11+) and Redis 7 running locally
+
+### 1. Backend
 ```sh
 mysql -uroot -e "CREATE DATABASE my_chat_app CHARACTER SET utf8mb4"
 
 cd backend
-cp .env.example .env      # در صورت نیاز DB_USERNAME / DB_PASSWORD را تنظیم کنید
+cp .env.example .env      # Set DB_USERNAME / DB_PASSWORD if needed
 composer setup            # composer install + key:generate + migrate --seed
-composer dev              # سرور API (:8000)، Reverb (:8080)، queue worker و لاگ‌ها
+composer dev              # API (:8000), Reverb (:8080), queue worker & logs
 ```
 
-### فرانت‌اند (دو ترمینال جدا)
+### 2. Frontends (two separate terminals)
 ```sh
 cd frontend/panel  && cp .env.example .env && npm install && npm run dev            # http://localhost:5173
 cd frontend/widget && npm install && npm run build && npm run demo                  # http://localhost:5174
 ```
 
-ویجت یک فایل واحد است (`frontend/widget/dist/widget.js`) و صفحه `:5174` یک «سایت مشتری» نمونه است که آن را با یک تگ `<script>` لود می‌کند. بعد از تغییر کد ویجت، `npm run build` (یا `npm run dev` برای بازسازی خودکار) را اجرا و صفحه را رفرش کنید.
+The widget builds into a single file (`frontend/widget/dist/widget.js`) and `:5174` serves a sample customer page that embeds it with a `<script>` tag.
 
-### ورود به پنل
-پنل صفحه ورود دارد. `db:seed` یک مالک **فقط برای توسعه محلی** می‌سازد (روی سرور واقعی seed نکنید):
+### 3. Local Dev Login & Workspace CLI
+`db:seed` creates a **local-development-only** owner account (do not seed in production):
 
-| ایمیل | رمز |
+| Email | Password |
 |---|---|
 | `owner@example.com` | `password` |
 
-برای ساخت workspace جدید با مالکش (رمز را تعاملی می‌پرسد، یا با `--password=...`):
+To create a new workspace and owner interactively (or pass `--password=...`):
 ```sh
 cd backend && php artisan workspace:create "Acme Support" boss@acme.com --owner-name="Boss"
 ```
 
-### مدیریت تیم و سایت‌ها
-پس از ورود، تب **Team** (همه نقش‌ها) و تب **Sites** (فقط owner و admin) را ببینید. در Sites هر سایت کلید و origin های مجاز و قطعه کد نصب ویجت را دارد؛ آدرس ویجت در قطعه کد از `VITE_WIDGET_URL` (در `frontend/panel/.env`) می‌آید. نقش‌ها و قواعد در [`docs/slice-2b.md`](docs/slice-2b.md).
-
-### امتحان چت
-وارد پنل (`:5173`) شوید، بعد در صفحه ویجت (`:5174`) روی «Chat» بزنید و پیام بفرستید؛ همان لحظه در پنل ظاهر می‌شود و می‌توانید جواب بدهید.
-
-### نصب ویجت روی یک سایت
+### Embedding the Widget
 ```html
 <script src="https://your-cdn/widget.js" data-site-key="SITE_KEY" data-api-url="https://api.example.com/api/v1" async></script>
 ```
-فقط origin هایی که در `sites.allowed_origins` ثبت شده‌اند می‌توانند از `SITE_KEY` استفاده کنند (قالب‌ها و قاعده fail-closed در [`docs/slice-1.md`](docs/slice-1.md)). seeder سایت نمونه را برای `http://localhost:5174` مجاز می‌کند.
+Only origins listed in `sites.allowed_origins` can use `SITE_KEY` (the seeder permits `http://localhost:5174` for local testing).
 
-### بعد از گرفتن کد جدید
-```sh
-cd backend && composer install && php artisan migrate && php artisan db:seed
-```
-`db:seed` لازم است: سایت‌هایی که قبل از برش ۱ ساخته شده‌اند `allowed_origins` ندارند و تا ثبت origin بسته می‌مانند.
+### Notes for Existing Clones & Production
+- After pulling updates: `cd backend && composer install && php artisan migrate && php artisan db:seed` (required so seeded sites have `allowed_origins`).
+- Expired Sanctum tokens are pruned daily by `sanctum:prune-expired`; run `php artisan schedule:work` (or cron) in production.
 
-`PANEL_DEV_TOKEN` و `VITE_PANEL_TOKEN` حذف شده‌اند؛ اگر در `.env` های محلی‌تان مانده‌اند بی‌اثرند و می‌توانید پاکشان کنید. توکن‌های منقضی را `sanctum:prune-expired` پاک می‌کند که روزانه زمان‌بندی شده است؛ در production اجرای `php artisan schedule:work` (یا cron) لازم است.
+---
 
-### تست و کیفیت کد
+## Testing & Code Style
+
 ```sh
 cd backend
-composer test             # PHPUnit روی SQLite in-memory
-vendor/bin/pint --test    # بررسی استایل
-cd ../frontend/panel && npm test   # ماتریس دسترسی فرانت (node --test)
-```
+composer test                        # 281 PHPUnit test methods (in-memory SQLite)
+vendor/bin/pint --test               # Code style check
 
-## ساختار پوشه‌ها
-```
-backend/
-  app/Actions/        منطق کاربردی (مثلاً SendMessage)
-  app/Enums/          مقادیر مجاز (WorkspaceRole, ConversationStatus, SenderType)
-  app/Events/         رویدادهای broadcast
-  app/Http/           Controller نازک، Form Request، Resource، Middleware (Origin، فعالیت visitor)
-  app/Support/        منطق کوچک بدون وابستگی به فریم‌ورک (OriginPolicy)
-  app/Models/
-  routes/api.php      /api/v1/...
-  routes/channels.php مجوز کانال‌های WebSocket
-docs/                 سند هر برش: تصمیم‌ها و مفاهیم
+cd ../frontend/panel
+npm test                             # Permission matrix tests (node --test)
 ```
